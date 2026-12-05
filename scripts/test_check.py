@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path, PureWindowsPath
 
 from check import PULL, ROOT, RULE, check, pending, setup_warning, unattended_overreach
-from setup import CODEX_RULE, abs_rule, main as setup, tell_codex
+from setup import POINTER, abs_rule, main as setup, tell_agents
 from skills import install_local
 
 PAGE = "---\nupdated: 2026-11-07\n---\n# Page\nSummary.\n\n## Sources\n- [a](../raw/a.md)\n"
@@ -111,6 +111,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     assert "not set up" in setup_warning(root, home)
     write(home, {".claude/skills/demo/SKILL.md": "someone else's skill\n", ".claude/settings.json": '{"model": "x"}\n',
                  ".codex/AGENTS.md": "my codex rules"})
+    for agent in (".kiro", ".config/opencode"):  # installed agents with no rules file yet; Copilot is not installed
+        (home / agent).mkdir(parents=True)
     setup(root, home)
     setup(root, home)  # safe to run again
     assert setup_warning(root, home) is None, setup_warning(root, home)
@@ -123,10 +125,15 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     assert "Bash(git -C ~/kb push *)" in allow and f"Edit({abs_rule(root.resolve())}/raw/memory/**)" in allow, allow
     assert (home / "kb/global.md").exists(), "~/kb must reach the repo, or the import loads nothing"
     assert (home / ".claude/CLAUDE.md").read_text() == "my own rules\n", "setup never touches the owner's own file"
-    assert (home / ".codex/AGENTS.md").read_text() == "my codex rules\n\n" + CODEX_RULE, "Codex reads the kb; added once, after the owner's rules"
+    assert (home / ".codex/AGENTS.md").read_text() == "my codex rules\n\n" + POINTER, "Codex reads the kb; added once, after the owner's rules"
+    assert (home / ".kiro/steering/kb.md").read_text() == POINTER, "a folder of rules files gets a file of its own"
+    opencode = (home / ".config/opencode/AGENTS.md").read_text()
+    assert "~/.claude/CLAUDE.md" in opencode and opencode.endswith(POINTER), "OpenCode stops reading CLAUDE.md once this file exists"
+    assert not (home / ".copilot").exists(), "an agent that is not installed is left alone"
     write(home, {".codex/AGENTS.override.md": "temporary rules\n"})
-    tell_codex(home)
-    assert (home / ".codex/AGENTS.override.md").read_text() == "temporary rules\n\n" + CODEX_RULE, "Codex reads only the override when there is one"
+    tell_agents(home)
+    assert (home / ".codex/AGENTS.override.md").read_text() == "temporary rules\n\n" + POINTER, "Codex reads only the override when there is one"
+    assert POINTER.strip() in (ROOT / "INSTALL.md").read_text(encoding="utf-8"), "INSTALL.md gives other agents the same line"
     assert not (home / ".claude/skills/demo").is_symlink(), "setup never replaces what is already there"
     assert all((home / t / "skills/demo/SKILL.md").exists() for t in (".agents", ".codex", ".gemini")), "a global skill reaches every tool"
     project = Path(tmp) / "project"

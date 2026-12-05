@@ -6,6 +6,7 @@ kb-template is the shared backbone of many personal knowledge bases: the rules (
 
 - Rules and checks that help any kb. Personal preferences go in your own `me.md`; your pages and sources stay in your kb.
 - Small changes. Tighten an existing line before adding a rule, and extend an existing check before adding a script or a file.
+- Support for another agent: one row in `AGENT_RULES` in `scripts/setup.py` (where the agent reads its user-level rules, with a link to its docs), and its name in `INSTALL.md` step 3 and the README.
 - Leave the owner's files (`wiki/`, `raw/`, `index.md`, `log.md`, `me.md`, `skills/`) as they start: every kb has its own copy, so a change there conflicts in every kb. When a change needs something from each kb (a renamed field, a new setting), add a line starting `Each kb:` to the commit message; the Update workflow in `AGENTS.md` shows it to each owner. Maintainers keep these lines when they merge or squash a pull request.
 
 ## Keep these: they are the design
