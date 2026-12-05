@@ -1,0 +1,5 @@
+#!/bin/sh
+# Blocks commits that break the AGENTS.md rules. Enable once per clone: git config core.hooksPath .githooks
+# ponytail: checks the working tree, not the exact staged snapshot
+PY=python3; "$PY" -c "" 2>/dev/null || PY=python
+exec "$PY" scripts/check.py --staged
