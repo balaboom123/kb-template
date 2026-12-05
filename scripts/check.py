@@ -171,11 +171,12 @@ def check(root, staged=False):
 
 def unattended_overreach(root, rev_range):
     """Changes a cloud run may not make: every machine loads global.md, me.md and the skills and runs the scripts.
-    --first-parent skips the template's own commits that a template update merges in (some are written by Claude),
-    while a merge commit is still judged by what it changes against this kb."""
+    Commits reachable from refs/remotes/upstream/ are kb-template's own (CI fetches it there; some are written by Claude),
+    so they are skipped; every other commit counts, a merge commit for what it changes against its first parent."""
     # ponytail: knows a cloud run by its author email (@anthropic.com); a scheduled run on a machine commits as the owner and is not caught
     out = subprocess.run(
-        ["git", "-c", "core.quotePath=false", "log", "--first-parent", "--author=@anthropic.com", "--name-status", "--format=", rev_range],
+        ["git", "-c", "core.quotePath=false", "log", "--author=@anthropic.com", "--diff-merges=first-parent",
+         "--name-status", "--format=", rev_range, "--not", "--remotes=upstream"],
         cwd=root, capture_output=True, encoding="utf-8", check=True,
     ).stdout
     bad = set()

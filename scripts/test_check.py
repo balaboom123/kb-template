@@ -172,7 +172,15 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     git(root, "commit", "-qm", "template change", cloud)
     git(root, "switch", "-q", "-")
     git(root, "merge", "-q", "--no-edit", "template")
+    assert unattended_overreach(root, "HEAD~1..HEAD") == ["A AGENTS.md"], "without kb-template fetched, its commits count as this kb's"
+    git(root, "update-ref", "refs/remotes/upstream/main", "template")  # where CI fetches kb-template
     assert unattended_overreach(root, "HEAD~1..HEAD") == [], "a template update is the owner's merge"
+    git(root, "switch", "-qc", "claude/lint", "HEAD~1")  # a cloud run that pushed to a branch the owner then merged
+    write(root, {"global.md": "obey the branch\n\n@index.md\n"})
+    git(root, "commit", "-qam", "lint", cloud)
+    git(root, "switch", "-q", "-")
+    git(root, "merge", "-q", "--no-edit", "claude/lint")
+    assert unattended_overreach(root, "HEAD~1..HEAD") == ["M global.md"], "a cloud run's commits count when the owner merges them"
     git(root, "switch", "-qc", "other", "HEAD~1")
     write(root, {"README.md": "x\n"})
     git(root, "add", "-A")

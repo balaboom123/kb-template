@@ -12,4 +12,7 @@ jobs:
       - name: A cloud run changes only wiki/, index.md and log.md
         # not in the template itself: no scheduled run commits there
         if: github.event_name == 'push' && !github.event.forced && !startsWith(github.event.before, '0000000') && github.repository != 'balaboom123/kb-template'
-        run: python3 scripts/check.py --unattended "${{ github.event.before }}..${{ github.sha }}"
+        # kb-template's own commits, merged in by a template update, are skipped; if the fetch fails they count, so the check only gets stricter
+        run: |
+          git fetch -q --no-tags https://github.com/balaboom123/kb-template.git +main:refs/remotes/upstream/main || echo "warning: kb-template not fetched"
+          python3 scripts/check.py --unattended "${{ github.event.before }}..${{ github.sha }}"
