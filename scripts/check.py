@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parent.parent
-TOP_LEVEL = {"AGENTS.md", "CLAUDE.md", "README.md", "LICENSE", "global.md", "me.md", "index.md", "log.md", "raw", "wiki", "skills", "scripts"}
+TOP_LEVEL = {"AGENTS.md", "CLAUDE.md", "README.md", "INSTALL.md", "LICENSE", "global.md", "me.md", "index.md", "log.md", "raw", "wiki", "skills", "scripts"}
 KEBAB = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*\.md")
 RULE = "@~/kb/global.md\n"  # scripts/setup.py writes this to ~/.claude/rules/kb.md, so every session loads global.md
 PULL = "pull -q --ff-only"  # setup.py adds a session-start hook that runs this in ~/kb, so the loaded catalog stays fresh

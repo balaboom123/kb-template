@@ -1,6 +1,6 @@
 # Global rules
 
-Loaded into every Claude Code session on every machine: `python scripts/setup.py` writes `~/.claude/rules/kb.md`, which imports this file and, through it, `me.md` and the catalog at the bottom. This file comes from kb-template; the owner's own rules go in `me.md`. Keep both short; details belong in wiki pages. A rule in the machine's own `~/.claude/CLAUDE.md` wins over this file.
+Loaded into every Claude Code and Codex session on every machine: `python scripts/setup.py` writes `~/.claude/rules/kb.md`, which imports this file and, through it, `me.md` and the catalog at the bottom, and a line in `~/.codex/AGENTS.md` that tells Codex to read them. This file comes from kb-template; the owner's own rules go in `me.md`. Keep both short; details belong in wiki pages. A rule in the machine's own `~/.claude/CLAUDE.md` wins over this file.
 
 ## Knowledge base
 

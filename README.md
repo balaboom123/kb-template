@@ -1,8 +1,8 @@
 # kb
 
-A personal knowledge base that AI agents maintain for you, built on [kb-template](https://github.com/balaboom123/kb-template). It follows Andrej Karpathy's [LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f): you collect sources, the agent writes and keeps up the wiki. It is made for [Claude Code](https://code.claude.com/docs); Codex and other tools read the same rules in [AGENTS.md](AGENTS.md).
+A personal knowledge base that AI agents maintain for you, built on [kb-template](https://github.com/balaboom123/kb-template). It follows Andrej Karpathy's [LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f): you collect sources, the agent writes and keeps up the wiki. It is made for [Claude Code](https://code.claude.com/docs) and works with [Codex](https://github.com/openai/codex) too; both read the same rules in [AGENTS.md](AGENTS.md).
 
-- **Every project knows your kb.** Each Claude Code session loads a catalog with one line per wiki page, and opens a page only when its line matches the task.
+- **Every project knows your kb.** Each Claude Code or Codex session reads a catalog with one line per wiki page, and opens a page only when its line matches the task.
 - **Memory reaches every machine.** Agents in any project save durable facts (your preferences, decisions, lessons) as one-fact notes; a weekly "dream" files them into the wiki.
 - **Rules that hold.** `scripts/check.py` runs before every commit and in GitHub Actions, and blocks anything that breaks the rules.
 - **Upkeep on a schedule.** A monthly lint and a weekly dream run as agent tasks; a cloud run may change only the wiki, the catalog and the log.
@@ -10,14 +10,26 @@ A personal knowledge base that AI agents maintain for you, built on [kb-template
 
 ## Start your kb
 
+You need Git, Python 3.10+, and Claude Code or Codex.
+
+**With your agent.** Install the [GitHub CLI](https://cli.github.com) and sign in with `gh auth login`. Then paste this into Claude Code or Codex:
+
+```text
+Set up my knowledge base from kb-template. In my home folder, run `gh repo create kb --private --template balaboom123/kb-template --clone`, then read ~/kb/INSTALL.md and follow it.
+```
+
+The agent makes your private copy, sets up the machine, asks how it should reply to you and which language your wiki is in, and tells you how to schedule upkeep. The steps are in [INSTALL.md](INSTALL.md). On your next machine, paste: `Clone my kb repository to ~/kb, then read ~/kb/INSTALL.md and follow it.`
+
+**By hand.**
+
 1. On [kb-template](https://github.com/balaboom123/kb-template), click **Use this template** → **Create a new repository**, and make it **private**: it will hold your notes. Do not fork it to start a kb: a fork of a public repository is public.
 2. Set up your machine (next section).
 3. Edit `me.md`: how agents should reply to you, and `language:`, the language your wiki is written in.
-4. In any project, ask Claude Code to "save <URL> to the kb", and later "check the kb: ...".
+4. In any project, ask your agent to "save <URL> to the kb", and later "check the kb: ...".
 
 ## Set up a machine (once per machine)
 
-You need Git, Python 3.10+ and Claude Code.
+Your agent does this when it follows [INSTALL.md](INSTALL.md). By hand:
 
 1. Clone your kb and run the setup script (`python3` on macOS/Linux):
    ```bash
@@ -31,10 +43,11 @@ You need Git, Python 3.10+ and Claude Code.
    - links `~/kb` to the clone, if the clone lives somewhere else;
    - links each global skill in `skills/sources.json` into `~/.claude/skills` and the other tools' skills folders, and installs the global Claude plugins;
    - writes `~/.claude/rules/kb.md`, one line that imports `global.md`, so every session loads the kb's rules, `me.md` and the catalog;
+   - adds a line to `~/.codex/AGENTS.md` that tells Codex to read the same files, since Codex has no imports;
    - adds a session-start hook to `~/.claude/settings.json` that pulls the kb in the background, so the catalog a session loads is at most one session old;
    - allows agents in any project to save a memory note to the kb without a permission prompt.
 
-   It never touches `~/.claude/CLAUDE.md`. That file stays yours, for rules of that one machine, and wins over `global.md`.
+   It never touches `~/.claude/CLAUDE.md`, and adds only that one line to `~/.codex/AGENTS.md`: both files stay yours, for rules of that one machine.
 2. Schedule the weekly catch-up (see Scheduled maintenance).
    - Windows and macOS: in the Claude desktop app, create a weekly scheduled task with the local catch-up prompt.
    - Linux (no desktop app): add a cron job, Mondays at 09:00:
@@ -50,6 +63,7 @@ You need Git, Python 3.10+ and Claude Code.
 kb/
 ├─ AGENTS.md     rules for agents (read by Codex and other tools too)
 ├─ CLAUDE.md     one line, @AGENTS.md, so Claude Code reads the same rules
+├─ INSTALL.md    the steps an agent follows to set up the kb on a machine
 ├─ global.md     the few rules every session on every machine loads; imports me.md and index.md
 ├─ me.md         yours: your own rules for every session, and the wiki's language
 ├─ index.md      yours: catalog of all wiki pages; agents read it first
@@ -83,7 +97,7 @@ Run `git pull` before you start and `git push` when you finish.
 
 ## How agents reach it
 
-Every Claude Code session on a set-up machine loads `global.md` and, through it, `me.md` and the catalog `index.md`: about one line per wiki page. So an agent in any project knows what the kb holds and opens a page when its line matches the task. Nothing else is loaded up front.
+Every Claude Code session on a set-up machine loads `global.md` and, through it, `me.md` and the catalog `index.md`: about one line per wiki page. Codex has no imports, so a line in `~/.codex/AGENTS.md` tells it to read the same files when a session starts. So an agent in any project knows what the kb holds and opens a page when its line matches the task. Nothing else is loaded up front.
 
 Memory flows back in two ways. An agent pushes a one-fact note to `raw/memory/` as it works (the "Memory" section of `global.md`), which reaches the kb at once from any machine. Agents also write Claude Code auto memory on their own, and each machine's weekly catch-up files its durable facts into the wiki, so a fact no agent saved as a note still arrives.
 
