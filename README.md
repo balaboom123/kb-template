@@ -20,7 +20,7 @@ private one from the template balaboom123/kb-template>. Clone it to <a folder, s
 ~/kb>, then read INSTALL.md in that folder and follow it.
 ```
 
-## Set up a machine
+## Set up a machine (every machine once)
 
 Each machine you use needs a clone of your kb and one run of `python ~/kb/scripts/setup.py` (`python3` on macOS and Linux); the Installation prompt does both. Setup only adds: it points Claude Code and every other agent on the machine at the kb's rules, pulls the kb when a session starts, and installs your global skills, and [INSTALL.md](INSTALL.md) step 3 lists each change. Run it again after you install another agent or add a skill.
 
