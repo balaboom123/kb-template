@@ -1,3 +1,5 @@
+![kb: every project knows your kb](.github/cover.png)
+
 # kb
 
 A personal knowledge base that AI agents maintain for you, built on [kb-template](https://github.com/balaboom123/kb-template). It follows Andrej Karpathy's [LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f): you collect sources, the agent writes and keeps up the wiki. It is made for [Claude Code](https://code.claude.com/docs) and works with other agents too (Codex, Gemini CLI, Copilot CLI, OpenCode, Kiro, Windsurf, Goose, Cursor); they all read the same rules in [AGENTS.md](AGENTS.md).
@@ -97,17 +99,17 @@ Memory flows back in two ways. An agent pushes a one-fact note to `raw/memory/` 
 - A desktop app task runs only while the app is open; a missed run starts at the next launch.
 - `python scripts/check.py --pending` lists raw files and memory notes not ingested yet.
 
-Lint prompt:
+Lint prompt sample:
 ```text
 Run the scheduled lint of this knowledge base. Read AGENTS.md and follow its "Lint" workflow under the "Unattended runs" rules. Push directly to main, not to a claude/ branch.
 ```
 
-Dream prompt (cloud):
+Dream prompt sample (cloud):
 ```text
 Run the scheduled dream of this knowledge base. Read AGENTS.md and follow its "Dream" workflow under the "Unattended runs" rules. Push directly to main, not to a claude/ branch.
 ```
 
-Local catch-up prompt:
+Local catch-up prompt sample:
 ```text
 Run the dream catch-up of my knowledge base. It is the git repo at ~/kb. Go to ~/kb, read AGENTS.md, and follow its "Dream" workflow under the "Unattended runs" rules, including commit and push to main. If nothing is worth keeping, change nothing. Reply with a short list of the wiki pages you changed.
 ```
