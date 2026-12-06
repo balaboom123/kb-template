@@ -16,35 +16,28 @@ Your kb is a private GitHub repository made from this template; you need Git, Py
 Install my private knowledge base. My kb repository: <its URL, or "none" to create a private one from the template balaboom123/kb-template>. Clone it to <a folder, such as ~/kb>, then read INSTALL.md in that folder and follow it.
 ```
 
-## Set up a machine (once per machine)
+## Set up a machine
 
-Your agent does this when it follows [INSTALL.md](INSTALL.md). By hand: on kb-template, click **Use this template** and make the repository **private** (never fork it: a fork of a public repository is public), then:
+Each machine you use needs a clone of your kb and one run of `python ~/kb/scripts/setup.py` (`python3` on macOS and Linux); the Installation prompt does both. Setup only adds: it points Claude Code and every other agent on the machine at the kb's rules, pulls the kb when a session starts, and installs your global skills, and [INSTALL.md](INSTALL.md) step 3 lists each change. Run it again after you install another agent or add a skill.
 
-1. Clone your kb and run the setup script (`python3` on macOS/Linux):
-   ```bash
-   git clone https://github.com/<you>/<your-kb>.git ~/kb
-   ```
-   ```bash
-   python ~/kb/scripts/setup.py
-   ```
-   The script is safe to run again and only adds things:
-   - turns on the pre-commit check;
-   - links `~/kb` to the clone, if the clone lives somewhere else;
-   - links each global skill in `skills/sources.json` into `~/.claude/skills` and the other tools' skills folders, and installs the global Claude plugins;
-   - writes `~/.claude/rules/kb.md`, one line that imports `global.md`, so every session loads the kb's rules, `me.md` and the catalog;
-   - adds a line to the rules file of each other agent installed on the machine (Codex, Gemini CLI, Copilot CLI, OpenCode, Kiro, Windsurf, Goose) that tells it to read the same files, since they cannot import Claude Code's rule; the list is `AGENT_RULES` in `scripts/setup.py`, and [INSTALL.md](INSTALL.md) covers any other agent, and Cursor;
-   - adds a session-start hook to `~/.claude/settings.json` that pulls the kb in the background, so the catalog a session loads is at most one session old;
-   - allows agents in any project to save a memory note to the kb without a permission prompt.
+By hand: on kb-template, click **Use this template** and make the repository **private** (never fork it: a fork of a public repository is public). Then clone and set up, and follow [INSTALL.md](INSTALL.md) from step 4:
 
-   It never touches `~/.claude/CLAUDE.md`, and adds only that one line to another agent's rules file: those files stay yours, for rules of that one machine. Run it again after you install another agent.
-2. Schedule the weekly catch-up (see Scheduled maintenance).
-   - Windows and macOS: in the Claude desktop app, create a weekly scheduled task with the local catch-up prompt.
-   - Linux (no desktop app): add a cron job, Mondays at 09:00:
-     ```bash
-     (crontab -l 2>/dev/null; echo "0 9 * * 1 cd ~/kb && $(command -v claude) -p 'Run the dream catch-up of this knowledge base. Read AGENTS.md and follow its Dream workflow under the Unattended runs rules, including commit and push to main. If nothing is worth keeping, change nothing.' --model sonnet --permission-mode auto >> ~/.claude/kb-catchup.log 2>&1") | crontab -
-     ```
-     A cron job stops when the Claude sign-in expires; `claude setup-token` makes a long-lived one for unattended jobs.
-3. Optional: open the folder as an Obsidian vault. `.obsidian/app.json` already sets Markdown links and saves images to `raw/assets/`. In the [Obsidian Web Clipper](https://obsidian.md/clipper) template, set Note location to `raw`.
+```bash
+git clone https://github.com/<you>/<your-kb>.git ~/kb
+python ~/kb/scripts/setup.py
+```
+
+## Update from the template
+
+Tell your agent "update the kb from the template". It follows the Update workflow in AGENTS.md: it fetches kb-template, tells you what will change, merges it while keeping your files, runs the check and the tests, then commits and pushes. The monthly lint tells you when there is something to update. By hand:
+
+```bash
+git remote add upstream https://github.com/balaboom123/kb-template.git   # once
+git fetch upstream
+git merge upstream/main   # the first time after "Use this template": add --allow-unrelated-histories
+```
+
+An update brings scripts that run on your machine, so read what changed in `scripts/`, `.githooks/` and `.github/` before you merge.
 
 ## Layout
 
@@ -98,7 +91,7 @@ Memory flows back in two ways. An agent pushes a one-fact note to `raw/memory/` 
 |---|---|---|---|
 | Lint | Cloud scheduled task at claude.ai/code on your kb repo, model Sonnet | Monthly | Fixes mechanical problems, records judgment findings in `log.md`, reports template updates |
 | Dream | Cloud scheduled task on your kb repo, model Sonnet | Weekly | Files the memory notes agents saved in `raw/memory/` into the wiki |
-| Dream catch-up | On each machine (setup step 2) | Weekly | Same, plus the durable facts in that machine's Claude Code auto memory |
+| Dream catch-up | On each machine ([INSTALL.md](INSTALL.md) step 7) | Weekly | Same, plus the durable facts in that machine's Claude Code auto memory |
 
 - Cloud runs use your Claude subscription. Do not put an `ANTHROPIC_API_KEY` in the cloud environment, or runs may be billed to API credits.
 - A desktop app task runs only while the app is open; a missed run starts at the next launch.
@@ -118,18 +111,6 @@ Local catch-up prompt:
 ```text
 Run the dream catch-up of my knowledge base. It is the git repo at ~/kb. Go to ~/kb, read AGENTS.md, and follow its "Dream" workflow under the "Unattended runs" rules, including commit and push to main. If nothing is worth keeping, change nothing. Reply with a short list of the wiki pages you changed.
 ```
-
-## Update from the template
-
-Tell your agent "update the kb from the template". It follows the Update workflow in AGENTS.md: it fetches kb-template, tells you what will change, merges it while keeping your files, runs the check and the tests, then commits and pushes. The monthly lint tells you when there is something to update. By hand:
-
-```bash
-git remote add upstream https://github.com/balaboom123/kb-template.git   # once
-git fetch upstream
-git merge upstream/main   # the first time after "Use this template": add --allow-unrelated-histories
-```
-
-An update brings scripts that run on your machine, so read what changed in `scripts/`, `.githooks/` and `.github/` before you merge.
 
 ## Contribute
 
