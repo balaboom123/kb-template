@@ -1,6 +1,6 @@
 ![kb: every project knows your kb](.github/cover.png)
 
-# kb
+# knowledge base template
 
 A personal knowledge base that AI agents maintain for you, built on [kb-template](https://github.com/balaboom123/kb-template). It follows Andrej Karpathy's [LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f): you collect sources, the agent writes and keeps up the wiki. It is made for [Claude Code](https://code.claude.com/docs) and works with other agents too (Codex, Gemini CLI, Copilot CLI, OpenCode, Kiro, Windsurf, Goose, Cursor); they all read the same rules in [AGENTS.md](AGENTS.md).
 
@@ -15,7 +15,9 @@ A personal knowledge base that AI agents maintain for you, built on [kb-template
 Your kb is a private GitHub repository made from this template; you need Git, Python 3.10+, the [GitHub CLI](https://cli.github.com) signed in with `gh auth login`, and an AI coding agent such as Claude Code, Codex or Gemini CLI. Fill in the `<...>` parts of the prompt below and paste it into your agent, on this machine and on each machine after it. The agent follows [INSTALL.md](INSTALL.md) and asks you only what it needs: how it should reply to you and which language your wiki is in.
 
 ```text
-Install my private knowledge base. My kb repository: <its URL, or "none" to create a private one from the template balaboom123/kb-template>. Clone it to <a folder, such as ~/kb>, then read INSTALL.md in that folder and follow it.
+Install my private knowledge base. My kb repository: <its URL, or "none" to create a
+private one from the template balaboom123/kb-template>. Clone it to <a folder, such as
+~/kb>, then read INSTALL.md in that folder and follow it.
 ```
 
 ## Set up a machine
@@ -101,17 +103,24 @@ Memory flows back in two ways. An agent pushes a one-fact note to `raw/memory/` 
 
 Lint prompt sample:
 ```text
-Run the scheduled lint of this knowledge base. Read AGENTS.md and follow its "Lint" workflow under the "Unattended runs" rules. Push directly to main, not to a claude/ branch.
+Run the scheduled lint of this knowledge base. Read AGENTS.md and follow its "Lint"
+workflow under the "Unattended runs" rules. Push directly to main, not to a claude/
+branch.
 ```
 
 Dream prompt sample (cloud):
 ```text
-Run the scheduled dream of this knowledge base. Read AGENTS.md and follow its "Dream" workflow under the "Unattended runs" rules. Push directly to main, not to a claude/ branch.
+Run the scheduled dream of this knowledge base. Read AGENTS.md and follow its "Dream"
+workflow under the "Unattended runs" rules. Push directly to main, not to a claude/
+branch.
 ```
 
 Local catch-up prompt sample:
 ```text
-Run the dream catch-up of my knowledge base. It is the git repo at ~/kb. Go to ~/kb, read AGENTS.md, and follow its "Dream" workflow under the "Unattended runs" rules, including commit and push to main. If nothing is worth keeping, change nothing. Reply with a short list of the wiki pages you changed.
+Run the dream catch-up of my knowledge base. It is the git repo at ~/kb. Go to ~/kb,
+read AGENTS.md, and follow its "Dream" workflow under the "Unattended runs" rules,
+including commit and push to main. If nothing is worth keeping, change nothing. Reply
+with a short list of the wiki pages you changed.
 ```
 
 ## Contribute
