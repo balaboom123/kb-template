@@ -8,17 +8,36 @@ A personal knowledge base that AI agents maintain for you, built on [kb-template
 - **Upkeep on a schedule.** A monthly lint and a weekly dream run as agent tasks; a cloud run may change only the wiki, the catalog and the log.
 - **Updates that keep your notes.** The rules and scripts come from the template and your pages and settings stay yours, so a template update merges cleanly.
 
-## Start your kb
+## Installation
 
-You need Git, Python 3.10+, and an AI coding agent such as Claude Code, Codex or Gemini CLI.
+Your kb is a private GitHub repository made from this template, cloned to a folder on each machine you use. Your agent installs it: you paste one prompt, it follows [INSTALL.md](INSTALL.md), and you answer its questions.
 
-**With your agent.** Install the [GitHub CLI](https://cli.github.com) and sign in with `gh auth login`. Then paste this into your agent:
+You need a GitHub account, Git, Python 3.10 or newer, and an AI coding agent (Claude Code, Codex, Gemini CLI or another). Install the [GitHub CLI](https://cli.github.com) and sign in once with `gh auth login`, so the agent can create and clone the repository for you.
+
+**1. Pick a name and a folder.** A name for the repository, such as `kb`, and a folder for the clone, such as `~/kb` or `D:\kb`. Any folder works: setup links `~/kb` to it, and every agent finds the kb there.
+
+**2. Paste a prompt into your agent**, with the `<...>` parts filled in.
+
+To start a new kb:
 
 ```text
-Set up my knowledge base from kb-template. In my home folder, run `gh repo create kb --private --template balaboom123/kb-template --clone`, then read ~/kb/INSTALL.md and follow it.
+Install my private knowledge base from kb-template. Create a private GitHub repository named <kb-name> from the template balaboom123/kb-template, clone it to <kb-folder>, then read INSTALL.md in that folder and follow it.
 ```
 
-The agent makes your private copy, sets up the machine, asks how it should reply to you and which language your wiki is in, and tells you how to schedule upkeep. The steps are in [INSTALL.md](INSTALL.md). On your next machine, paste: `Clone my kb repository to ~/kb, then read ~/kb/INSTALL.md and follow it.`
+To install a kb you already have: on your next machine, or one you made with **Use this template**:
+
+```text
+Install my private knowledge base on this machine. My repository is <repository-URL>. Clone it to <kb-folder>, then read INSTALL.md in that folder and follow it.
+```
+
+**3. Answer the agent.** It checks your tools, sets up the machine, and asks how agents should reply to you and which language your wiki is written in. At the end it tells you what is left for you:
+- signing in to GitHub, if you have not;
+- in Cursor, pasting one line into Settings → Rules ([INSTALL.md](INSTALL.md) step 4);
+- scheduling the upkeep runs (see Scheduled maintenance).
+
+**4. Check that it works.** Open a new agent session in any other folder and ask `Where is my knowledge base, and what language is its wiki in?` The agent should answer `~/kb` and the language you chose without searching for them. If it does not, run `python ~/kb/scripts/setup.py` again and read the lines that start with `SKIP` or `warning`.
+
+Then use it from any project: "save <URL> to the kb", "ingest raw/<file>.md", "check the kb: ..." (see Usage).
 
 **By hand.**
 
