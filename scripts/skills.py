@@ -1,8 +1,8 @@
 """Install the agent skills listed in skills/sources.json: the global set on this machine, or a group in one project.
 
 Usage:
-  python scripts/skills.py global                            global skills and Claude plugins (setup.py runs this)
-  python scripts/skills.py link <project> <group|name>...    local skills and Claude plugins for one project
+  python scripts/skills.py global                            global skills and plugins (setup.py runs this)
+  python scripts/skills.py link <project> <group|name>...    project-scoped skills and plugins
 
 Each third-party repo is cloned once into ~/skills-src/<owner>__<repo>, and every link points there, so a
 `git pull` in the clone updates every project. A skill is linked into the skills/ folder of all four tools
@@ -12,13 +12,25 @@ It only adds: anything already at a link path is left alone and reported.
 """
 import json
 import os
-import shutil
+import re
 import subprocess
 import sys
 from pathlib import Path
 
+from plugins import install_plugins
+
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = (".claude", ".agents", ".codex", ".gemini")
+
+
+def skill_dirs(data):
+    """Extra host directories use the same relative path under the home and the project."""
+    extra = data.get("skill_dirs", [])
+    if not isinstance(extra, list) or not all(
+            isinstance(path, str) and re.fullmatch(r"\.[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*/skills", path)
+            for path in extra):
+        raise ValueError("skill_dirs must list relative paths such as .other/skills")
+    return list(dict.fromkeys([*(tool + "/skills" for tool in TOOLS), *extra]))
 
 
 def link(path, target):
@@ -56,27 +68,12 @@ def source_dir(entry, home, root):
     return folder
 
 
-def link_skills(entries, base, home, root):
+def link_skills(entries, base, home, root, directories):
     """Link each skill into every tool's skills/ folder under `base`."""
     for entry in entries:
         target = source_dir(entry, home, root)
-        for tool in TOOLS:
-            link(base / tool / "skills" / entry["name"], target)
-
-
-def install_plugins(plugins, scope, cwd):
-    claude = shutil.which("claude")  # the full path: on Windows a bare name only finds .exe, not npm's claude.cmd
-    if plugins and not claude:
-        print("SKIP  Claude plugins: no `claude` on PATH")
-        return
-    for plugin in plugins:
-        # adding a marketplace that is already there only fails harmlessly
-        subprocess.run([claude, "plugin", "marketplace", "add", plugin["marketplace"]], cwd=cwd, capture_output=True)
-        run = subprocess.run([claude, "plugin", "install", plugin["id"], "--scope", scope],
-                             cwd=cwd, capture_output=True, encoding="utf-8")
-        status = "plugin" if run.returncode == 0 else "FAIL "
-        last = ((run.stdout or run.stderr).strip().splitlines() or [""])[-1]
-        print(f"{status} {plugin['id']} ({scope}) {last}")
+        for directory in directories:
+            link(base / directory / entry["name"], target)
 
 
 def exclude(project, rels):
@@ -97,21 +94,23 @@ def exclude(project, rels):
 
 def install_global(root=ROOT, home=Path.home()):
     data = sources(root)
-    link_skills([s for s in data["skills"] if s["group"] == "global"], home, home, root)
-    install_plugins([p for p in data["plugins"] if p["group"] == "global"], "user", home)
+    link_skills([s for s in data["skills"] if s["group"] == "global"], home, home, root, skill_dirs(data))
+    install_plugins([p for p in data["plugins"] if p["group"] == "global"], "user", home, root)
 
 
 def install_local(project, wanted, root=ROOT, home=Path.home()):
     data = sources(root)
     pick = lambda items, key: [i for i in items if i["group"] in wanted or i[key] in wanted]
-    skills, plugins = pick(data["skills"], "name"), pick(data["plugins"], "id")
+    skills = pick(data["skills"], "name")
+    plugins = pick([p for p in data["plugins"] if p["group"] != "global" or p.get("host", "claude") == "claude"], "id")
     unknown = set(wanted) - {i["group"] for i in data["skills"] + data["plugins"]} - {s["name"] for s in skills} - {p["id"] for p in plugins}
     if unknown or "global" in wanted:
         sys.exit(f"not a local group or entry in skills/sources.json: {', '.join(sorted(unknown | {'global'} & set(wanted)))}")
     # exclude first: git lists the files inside a junction, so a run that stops partway must not leave links to commit
-    exclude(project, [f"{tool}/skills/{s['name']}" for s in skills for tool in TOOLS])
-    link_skills(skills, project, home, root)
-    install_plugins(plugins, "local", project)
+    directories = skill_dirs(data)
+    exclude(project, [f"{directory}/{s['name']}" for s in skills for directory in directories])
+    link_skills(skills, project, home, root, directories)
+    install_plugins(plugins, "local", project, root)
 
 
 if __name__ == "__main__":

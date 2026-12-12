@@ -6,7 +6,7 @@ How to set up this knowledge base on a machine. An agent (Claude Code, Codex, Ge
 2. **Get the kb.** If `~/kb` already holds the owner's kb, go on to step 3. Clone into the folder the owner named, or `~/kb` if they named none; step 3 links `~/kb` to it.
    - The owner already has a kb repository (from another machine, or made with **Use this template**): `gh repo clone <repository> "<folder>"`, or `git clone <URL> "<folder>"` without gh.
    - A new kb: run `gh repo create <name> --private --template balaboom123/kb-template` (name `kb` if the owner named none), then clone it as above. The repository must be private, because it will hold the owner's notes. Never fork kb-template: a fork of a public repository is public. If the clone comes out empty, GitHub has not finished copying the template: wait a few seconds, delete the folder and clone again.
-3. **Set up the machine.** In the kb folder, run `python scripts/setup.py`. It only adds, so it is safe to run again: the pre-commit check, the `~/kb` link, `~/.claude/rules/kb.md` for Claude Code, a line in the rules file of each other agent installed on this machine (Codex, Gemini CLI, Copilot CLI, OpenCode, Kiro, Windsurf and Goose: `AGENT_RULES` in `scripts/setup.py`), a session-start pull, permission to save memory notes, and the global skills and plugins (in `~/.claude/skills` and `~/.agents/skills`, which most other agents read). The session-start pull keeps the catalog a session loads at most one session old. It never touches `~/.claude/CLAUDE.md`, and adds only that one line to another agent's rules file: those files stay the owner's, for rules of that one machine. Report every line of its output that starts with `SKIP` or `warning`. After the owner installs another agent, run it again.
+3. **Set up the machine.** In the kb folder, run `python scripts/setup.py`. It only adds, so it is safe to run again: the pre-commit check, the `~/kb` link, `~/.claude/rules/kb.md` for Claude Code, a line in the rules file of each other agent installed on this machine (Codex, Gemini CLI, Kimi Code, Copilot CLI, OpenCode, Kiro, Windsurf and Goose: `AGENT_RULES` in `scripts/setup.py`), a session-start pull, permission to save memory notes, and the global skills and plugins declared in `skills/sources.json` (see below). The session-start pull keeps the catalog a session loads at most one session old. It never touches `~/.claude/CLAUDE.md`, and adds only that one line to another agent's rules file: those files stay the owner's, for rules of that one machine. Report every line of its output that starts with `SKIP` or `warning`. After the owner installs another agent, run it again.
 4. **Any other agent.** If you are an agent that is not Claude Code and not in that list, add this line to your own user-level rules file, after anything already in it:
    ```text
    Before you start work in a session, read ~/kb/global.md and the files its `@` lines name (~/kb/me.md, ~/kb/index.md), and follow them: they are the rules of my knowledge base.
@@ -23,3 +23,25 @@ How to set up this knowledge base on a machine. An agent (Claude Code, Codex, Ge
 8. **Obsidian (optional).** If the owner uses Obsidian, tell them they can open the kb folder as a vault: `.obsidian/app.json` already sets Markdown links and saves images to `raw/assets/`. In the [Obsidian Web Clipper](https://obsidian.md/clipper) template, set Note location to `raw`.
 
 Then tell the owner how to use the kb: in any project, "save <URL> to the kb", "ingest raw/<file>.md", "check the kb: ...". The README lists the rest.
+
+## Restoring skills and plugins
+
+Keep the desired installs in `skills/sources.json`. Setup links global skills under `.claude/skills`, `.agents/skills`, `.codex/skills` and `.gemini/skills`. Kimi Code reads `.agents/skills` too. A harness that scans a different directory can use the optional top-level list `"skill_dirs": [".example/skills"]`. These paths apply in both the home directory and projects. [Kimi skill locations](https://moonshotai.github.io/kimi-code/en/customization/skills)
+
+Each row in `plugins` represents one installation. The same ID can appear once per host. For example:
+
+```json
+{"host": "codex", "id": "example@catalog", "marketplace": "https://github.com/owner/catalog.git", "group": "global"}
+```
+
+| Host | Fields in addition to `id` and `group` | Restore behavior |
+|---|---|---|
+| `claude` (default for existing rows) | `marketplace` | Claude Code installs in user or local scope. |
+| `codex` | `marketplace` | Codex registers the source as needed and installs `name@marketplace` globally. |
+| `gemini` | `source` (extension repo URL) | Gemini CLI lists extensions as JSON and installs the named extension globally. Listing an extension authorizes installation with consent. Configure its settings in Gemini. |
+| `kimi` | `source` (plugin URL) | The Python Kimi CLI with `kimi plugin info/install` installs globally. |
+| `kimi-code` | `source` (plugin URL) | The newer Kimi Code uses its in-app `/plugins install`. Setup checks its registry and reports the exact action for a missing plugin. |
+
+Run `python scripts/setup.py` on a new machine and again after installing a missing CLI. Setup leaves disabled plugins disabled. It checks the Claude marketplace registration and Codex marketplace and installation metadata. A conflicting source (`CONFLICT`) or unverifiable marketplace (`UNVERIFIED`) fails restore without replacing the registration. Gemini and Kimi check reported install sources when available. Missing origin metadata (including Python Kimi's info output) produces an `UNVERIFIED` warning and leaves the installed plugin alone. These checks compare reported locations, not package contents. Installer or inventory errors produce a failing exit status. Only listed plugins are considered. The host selects the version available from the declared source and handles sign-in. [Codex marketplaces](https://developers.openai.com/plugins/build/plugins) · [Gemini extensions](https://geminicli.com/docs/extensions/) · [Kimi CLI plugins](https://moonshotai.github.io/kimi-cli/en/customization/plugins.html) · [Kimi Code plugins](https://moonshotai.github.io/kimi-code/en/customization/plugins.html)
+
+For another plugin system, keep a Python adapter in the owner's KB at `skills/plugin-adapter-<host>.py` and use that host with `id`, `source` and `group`. Setup calls it with four arguments: `status|install ID SOURCE user|local`. Its working directory is the user's home or the selected project. For `status`, exit 0 for present, 10 for missing, 3 for unavailable and any other code for failure. For `install`, return 0 after installing with the host's native interface. Setup queries status again to verify the install. The adapter must reject unsupported scopes and keep status read-only. It travels with the manifest to the next machine.

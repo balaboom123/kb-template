@@ -3,10 +3,12 @@ import json
 import subprocess
 import tempfile
 from pathlib import Path, PureWindowsPath
+from unittest.mock import patch
 
 from check import PULL, ROOT, RULE, check, pending, setup_warning, unattended_overreach
 from setup import POINTER, abs_rule, main as setup, tell_agents
-from skills import install_local
+from plugins import install_plugins
+from skills import install_global, install_local
 
 PAGE = "---\nupdated: 2026-11-07\n---\n# Page\nSummary.\n\n## Sources\n- [a](../raw/a.md)\n"
 FILES = {
@@ -113,8 +115,12 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
                  ".codex/AGENTS.md": "my codex rules"})
     for agent in (".kiro", ".config/opencode"):  # installed agents with no rules file yet; Copilot is not installed
         (home / agent).mkdir(parents=True)
-    setup(root, home)
-    setup(root, home)  # safe to run again
+    external = Path(tmp) / "external-kimi"
+    external.mkdir()
+    with patch("plugins.os", environ={"KIMI_CODE_HOME": str(external)}):
+        setup(root, home)
+        setup(root, home)  # safe to run again
+    assert not (external / "AGENTS.md").exists()
     assert setup_warning(root, home) is None, setup_warning(root, home)
     assert (home / ".claude/rules/kb.md").read_text() == RULE
     settings = json.loads((home / ".claude/settings.json").read_text())
@@ -203,5 +209,153 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
 
 assert abs_rule(Path("/home/a/kb")) == "//home/a/kb"
 assert abs_rule(PureWindowsPath("C:/Users/a/kb")) == "//c/Users/a/kb"
+
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+    root = Path(tmp)
+    ident = "demo@catalog"
+    source = "https://github.com/example/catalog.git"
+    legacy = {"id": ident, "marketplace": source, "group": "global"}
+    codex = {**legacy, "host": "codex"}
+    plugins = [legacy, codex]
+    inventory = {"skills": json.loads(FILES["skills/sources.json"])["skills"], "plugins": plugins,
+                 "skill_dirs": [".example/skills"]}
+    write(root, {**FILES, "skills/sources.json": json.dumps(inventory)})
+    assert check(root) == [], check(root)
+    for entry, error in (({**legacy, "host": "claude"}, "listed twice"),
+                         ({**codex, "group": "work"}, "require group global"),
+                         ({**codex, "host": "typo"}, "unknown plugin host")):
+        write(root, {"skills/sources.json": json.dumps({**inventory, "plugins": [*plugins, entry]})})
+        assert error in " ".join(check(root))
+    write(root, {"skills/sources.json": json.dumps(inventory)})
+    with patch("plugins.shutil.which", return_value=None):
+        install_global(root, root / ".test-home")
+    assert (root / ".test-home/.example/skills/demo/SKILL.md").is_file()
+
+    # Model native inventory, including a marketplace left behind by a failed install.
+    installed = set()
+    writes = []
+    markets = set()
+
+    registered = {"source": "github", "repo": "Example/Catalog"}
+    codex_source = {"marketplaceSource": {"source": source}}
+    gemini_metadata = {"installMetadata": {"source": source}}
+
+    def native(args, cwd):
+        host, *cmd = args
+        if cmd == ["plugin", "marketplace", "list", "--json"]:
+            metadata = codex_source if host == "codex" else registered
+            rows = [{"name": "catalog", **metadata}] if host in markets else []
+            data = {"marketplaces": rows} if host == "codex" else rows
+        elif cmd == ["plugin", "marketplace", "add", source]:
+            markets.add(host)
+            writes.append((host, "marketplace"))
+            data = {}
+        elif cmd == ["plugin", "list", "--marketplace", "catalog", "--json"]:
+            rows = [{"pluginId": ident, "installed": True, "enabled": False,
+                     **codex_source}] if host in installed else []
+            data = {"installed": rows}
+        elif cmd == ["plugin", "list", "--json"]:
+            data = [{"id": ident, "scope": "user"}] if host in installed else []
+        elif cmd == ["extensions", "list", "--output-format", "json"]:
+            data = [{"name": "demo", **gemini_metadata}] if host in installed else []
+        elif cmd == ["plugin", "info", "demo"]:
+            missing = host not in installed
+            return subprocess.CompletedProcess(args, int(missing), "", "Error: Plugin 'demo' not found" if missing else "")
+        else:
+            assert cmd == {"claude": ["plugin", "install", ident, "--scope", "user"],
+                           "codex": ["plugin", "add", ident],
+                           "gemini": ["extensions", "install", source, "--consent", "--skip-settings"],
+                           "kimi": ["plugin", "install", source]}[host], cmd
+            installed.add(host)
+            writes.append((host, "install"))
+            data = {}
+        return subprocess.CompletedProcess(args, 0, json.dumps(data), "")
+
+    direct = [{"host": h, "id": "demo", "source": source, "group": "global"} for h in ("gemini", "kimi")]
+    with patch("plugins.shutil.which", side_effect=lambda host: host), patch("plugins.run", side_effect=native):
+        markets.add("codex")
+        install_plugins(plugins + direct, "user", root, root)
+        assert writes == [("claude", "marketplace"), ("claude", "install"), ("codex", "install"),
+                          ("gemini", "install"), ("kimi", "install")]
+        writes.clear()
+        install_plugins(plugins + direct, "user", root, root)
+        assert not writes
+
+        def rejected(entry, reason):
+            with patch("sys.stderr") as errors:
+                try:
+                    install_plugins([entry], "user", root, root)
+                    raise AssertionError("expected source check failure")
+                except SystemExit:
+                    assert any(reason in str(call) for call in errors.write.call_args_list)
+            assert not writes, "never modify a conflicting or unverifiable marketplace"
+
+        registered = {"source": "git", "url": source + "/"}
+        install_plugins([legacy], "user", root, root)
+        registered = {"source": "github", "repo": "other/catalog"}
+        codex_source = {"marketplaceSource": {"source": "other/catalog"}}
+        for entry in plugins:
+            rejected(entry, "CONFLICT")
+            installed.remove(entry.get("host", "claude"))
+            rejected(entry, "CONFLICT")
+        markets.remove("claude")
+        with patch("sys.stderr") as errors:
+            try:
+                install_plugins([legacy], "user", root, root)
+                raise AssertionError("must verify newly registered marketplace")
+            except SystemExit:
+                assert any("CONFLICT" in str(call) for call in errors.write.call_args_list)
+        assert writes == [("claude", "marketplace")]
+        writes.clear()
+        registered = codex_source = {}
+        for entry in plugins:
+            rejected(entry, "UNVERIFIED")
+        installed.add("codex")
+        rejected(codex, "UNVERIFIED")
+        gemini_metadata = {"installMetadata": {"source": "other/catalog"}}
+        rejected(direct[0], "CONFLICT")
+        gemini_metadata = {}
+        with patch("sys.stderr") as errors:
+            install_plugins(direct, "user", root, root)
+            assert sum("UNVERIFIED" in str(call) for call in errors.write.call_args_list) == 2
+        assert not writes
+
+    with patch("plugins.shutil.which", return_value="cli"), patch("plugins.run", return_value=
+            subprocess.CompletedProcess([], 0, "invalid JSON", "")) as calls, patch("sys.stderr"):
+        try:
+            install_plugins([codex], "user", root, root)
+            raise AssertionError("invalid inventory must fail")
+        except SystemExit:
+            assert calls.call_count == 1, "never install after a failed inventory check"
+
+    modern = {**direct[1], "host": "kimi-code"}
+    kimi_home = root / ".kimi-test"
+    with (patch("plugins.os", environ={"KIMI_CODE_HOME": str(kimi_home)}), patch.object(Path, "home", return_value=root),
+          patch("plugins.shutil.which", return_value="kimi")):
+        with patch("sys.stderr") as errors:
+            try:
+                install_plugins([modern], "user", root, root)
+                raise AssertionError("a missing TUI install needs an action")
+            except SystemExit:
+                assert any("/plugins install " + source in str(call) for call in errors.write.call_args_list)
+        write(kimi_home, {"plugins/installed.json": json.dumps({"plugins": [{"id": "demo", "enabled": False, "source": source}]})})
+        install_plugins([modern], "user", root, root)
+        rejected({**modern, "source": "other/catalog"}, "CONFLICT")
+        tell_agents(root)
+        assert (kimi_home / "AGENTS.md").read_text().strip() == POINTER.strip()
+
+    custom = {"host": "another", "id": "demo", "source": "demo-package", "group": "work"}
+    write(root, {"skills/plugin-adapter-another.py":
+                 "import sys\nfrom pathlib import Path\naction, ident, source, scope = sys.argv[1:]\n"
+                 "assert (ident, source, scope) == ('demo', 'demo-package', 'local')\n"
+                 "if action == 'status': sys.exit(0 if Path('receipt').exists() else 10)\n"
+                 "with Path('receipt').open('x') as f: f.write(source)\n",
+                 "skills/sources.json": json.dumps({**inventory, "plugins": [custom]})})
+    project = root / "project"
+    assert check(root) == [], check(root)
+    project.mkdir()
+    for _ in range(2):
+        install_local(project, ["work"], root, root / "home")
+    assert (project / "receipt").read_text() == "demo-package"
 
 print("test_check: OK")

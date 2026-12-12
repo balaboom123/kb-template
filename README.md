@@ -2,7 +2,7 @@
 
 # knowledge base template
 
-A personal knowledge base that AI agents maintain for you, built on [kb-template](https://github.com/balaboom123/kb-template). It follows Andrej Karpathy's [LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f): you collect sources, the agent writes and keeps up the wiki. It is made for [Claude Code](https://code.claude.com/docs) and works with other agents too (Codex, Gemini CLI, Copilot CLI, OpenCode, Kiro, Windsurf, Goose, Cursor); they all read the same rules in [AGENTS.md](AGENTS.md).
+A personal knowledge base that AI agents maintain for you, built on [kb-template](https://github.com/balaboom123/kb-template). It follows Andrej Karpathy's [LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f): you collect sources, the agent writes and keeps up the wiki. It is made for [Claude Code](https://code.claude.com/docs) and works with other agents too (Codex, Gemini CLI, Kimi Code, Copilot CLI, OpenCode, Kiro, Windsurf, Goose, Cursor); they all read the same rules in [AGENTS.md](AGENTS.md).
 
 - **Every project knows your kb.** Each agent session reads a catalog with one line per wiki page, and opens a page only when its line matches the task.
 - **Memory reaches every machine.** Agents in any project save durable facts (your preferences, decisions, lessons) as one-fact notes; a weekly "dream" files them into the wiki.

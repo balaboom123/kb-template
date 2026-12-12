@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 from check import PULL, ROOT, RULE, setup_warning
+from plugins import kimi_home
 from skills import install_global, link
 
 POINTER = ("Before you start work in a session, read ~/kb/global.md and the files its `@` lines name (~/kb/me.md, ~/kb/index.md), "
@@ -22,6 +23,7 @@ POINTER = ("Before you start work in a session, read ~/kb/global.md and the file
 AGENT_RULES = [
     (".codex", [".codex/AGENTS.override.md", ".codex/AGENTS.md"]),  # developers.openai.com/codex/guides/agents-md
     (".gemini", [".gemini/GEMINI.md"]),  # geminicli.com/docs/cli/gemini-md
+    (".kimi-code", [".kimi-code/AGENTS.md"]),  # moonshotai.github.io/kimi-code/en/customization/agents
     (".copilot", [".copilot/copilot-instructions.md"]),  # docs.github.com: Copilot CLI custom instructions
     (".config/opencode", [".config/opencode/AGENTS.md"], ".claude/CLAUDE.md"),  # opencode.ai/docs/rules
     (".kiro", [".kiro/steering/kb.md"]),  # kiro.dev/docs/steering: a folder, every file always included
@@ -92,6 +94,9 @@ def tell_agents(home):
     Appended after the owner's own rules there, never replacing them; an agent that is not installed is left alone."""
     # ponytail: plain paths under home; CODEX_HOME, COPILOT_HOME and Gemini's context.fileName are not followed
     for folder, files, *dropped in AGENT_RULES:
+        if folder == ".kimi-code":
+            folder = kimi_home(home).resolve()
+            files = [str(Path(folder) / "AGENTS.md")]
         if not (home / folder).is_dir():
             continue
         path = next((home / f for f in files if (home / f).exists()), home / files[-1])

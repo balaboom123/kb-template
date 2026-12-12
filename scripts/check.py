@@ -13,6 +13,9 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote
 
+from plugins import validate as validate_plugin
+from skills import skill_dirs
+
 ROOT = Path(__file__).resolve().parent.parent
 TOP_LEVEL = {"AGENTS.md", "CLAUDE.md", "README.md", "INSTALL.md", "LICENSE", "global.md", "me.md", "index.md", "log.md", "raw", "wiki", "skills", "scripts"}
 KEBAB = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*\.md")
@@ -124,17 +127,37 @@ def check(root, staged=False):
     src = root / "skills" / "sources.json"
     try:
         data = json.loads(read(src)) if src.exists() else {"skills": [], "plugins": []}
+        if not all(isinstance(data[k], list) for k in ("skills", "plugins")):
+            raise TypeError
         entries = data["skills"] + data["plugins"]
-        bad = [e for e in entries if not {"group"} <= e.keys() or not ({"name", "repo", "path"} <= e.keys() or {"id", "marketplace"} <= e.keys())]
-        names = [e.get("name") or e.get("id") for e in entries]
+        if not all(isinstance(e, dict) for e in entries):
+            raise TypeError
     except (ValueError, KeyError, TypeError, AttributeError):
         err(src, "must be JSON with `skills` and `plugins` lists")
     else:
-        for e in bad:
-            err(src, f"entry needs name, repo, path, group (or id, marketplace, group): {e}")
-        for name in sorted({n for n in names if names.count(n) > 1}):
-            err(src, f"listed twice: {name}")
-        listed = {e["path"] for e in data["skills"] if e.get("repo") == "kb"}
+        try:
+            skill_dirs(data)
+        except ValueError as exc:
+            err(src, str(exc))
+        names = set()
+        for skill in data["skills"]:
+            if not all(isinstance(skill.get(k), str) and skill[k] for k in ("name", "repo", "path", "group")):
+                err(src, "skill needs name, repo, path, group")
+                continue
+            if (None, skill["name"]) in names:
+                err(src, f"listed twice: {skill['name']}")
+            names.add((None, skill["name"]))
+        for plugin in data["plugins"]:
+            try:
+                validate_plugin(plugin, root)
+            except ValueError as exc:
+                err(src, str(exc))
+                continue
+            key = (plugin.get("host", "claude"), plugin["id"])
+            if key in names:
+                err(src, f"listed twice: {key[0]} {key[1]}")
+            names.add(key)
+        listed = [e.get("path") for e in data["skills"] if e.get("repo") == "kb"]
         for d in sorted(p for p in (root / "skills").iterdir() if p.is_dir()):
             if f"skills/{d.name}" not in listed:
                 err(d, "not listed in skills/sources.json")
