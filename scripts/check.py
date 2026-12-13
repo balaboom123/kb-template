@@ -1,9 +1,10 @@
 """Check that the knowledge base follows AGENTS.md.
 
-Usage: python scripts/check.py [--staged | --pending | --unattended <git range>]
+Usage: python scripts/check.py [--staged | --pending | --pushed <git range>]
 --staged  also blocks staged edits, deletions or renames of raw/ files (used by the pre-commit hook).
+          A commit that only adds memory notes is blocked by problems in those notes alone.
 --pending lists raw/ files that no wiki page or log entry links to yet (not ingested). Never fails.
---unattended fails if a cloud run's commits in the range changed more than wiki/, index.md and log.md (used by CI).
+--pushed  fails if a commit in the range edited raw/, or an unattended run changed more than it may (used by CI).
 On a machine with Claude Code (~/.claude), it also warns (without failing) if scripts/setup.py has not been run.
 """
 import json
@@ -22,6 +23,8 @@ KEBAB = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*\.md")
 RULE = "@~/kb/global.md\n"  # scripts/setup.py writes this to ~/.claude/rules/kb.md, so every session loads global.md
 PULL = "pull -q --ff-only"  # setup.py adds a session-start hook that runs this in ~/kb, so the loaded catalog stays fresh
 UNATTENDED_MAY_CHANGE = re.compile(r"wiki/[^/]+\.md|index\.md|log\.md")
+UNATTENDED_COMMIT = re.compile(r"(dream|lint)\b[^:]*:")  # the commit messages of the lint and dream workflows
+NOTE = re.compile(r"raw/memory/[^/]+\.md")
 LOG_ENTRY = re.compile(r"## \[\d{4}-\d{2}-\d{2}\] (ingest|query|lint|dream|edit) \| \S.*")
 EVIDENCE = re.compile(r"^evidence: \S.{0,199}$", re.M)  # one compact line, see the Memory line in global.md
 LINK = re.compile(r"\]\(<([^>]+)>|\]\(([^)\s]+)")
@@ -192,24 +195,39 @@ def check(root, staged=False):
         for name in staged_files("--name-only", "--diff-filter=A", "--", "raw/memory/*.md"):
             if not EVIDENCE.search(frontmatter(read(root / name))):
                 errors.append(f"{name}: memory notes need frontmatter `evidence:` on one line of at most 200 characters")
+        # a problem elsewhere, such as another session's unfinished page, must not hold back a note; CI still reports it
+        added = [line.split("\t") for line in staged_files("--name-status")]
+        if added and all(status == "A" and NOTE.fullmatch(paths[0]) for status, *paths in added):
+            errors = [e for e in errors if e.startswith(tuple(f"{path}:" for _, path in added))]
 
     return errors
 
 
-def unattended_overreach(root, rev_range):
-    """Changes a cloud run may not make: every machine loads global.md, me.md and the skills and runs the scripts.
+def pushed_problems(root, rev_range):
+    """What the pre-commit hook cannot guarantee, checked on the commits of a push: no commit edits raw/, which --no-verify lets through,
+    and an unattended run keeps to its limit, since every machine loads global.md, me.md and the skills and runs the scripts.
     Commits reachable from refs/remotes/upstream/ are kb-template's own (CI fetches it there; some are written by Claude),
     so they are skipped; every other commit counts, a merge commit for what it changes against its first parent."""
-    # ponytail: knows a cloud run by its author email (@anthropic.com); a scheduled run on a machine commits as the owner and is not caught
     out = subprocess.run(
-        ["git", "-c", "core.quotePath=false", "log", "--author=@anthropic.com", "--diff-merges=first-parent",
-         "--name-status", "--format=", rev_range, "--not", "--remotes=upstream"],
+        ["git", "-c", "core.quotePath=false", "log", "--diff-merges=first-parent", "--name-status",
+         "--format=%x01%ae%x02%s", rev_range, "--not", "--remotes=upstream"],
         cwd=root, capture_output=True, encoding="utf-8", check=True,
     ).stdout
     bad = set()
-    for status, *paths in (line.split("\t") for line in out.splitlines() if line):
-        if status[0] in "DR" or not all(UNATTENDED_MAY_CHANGE.fullmatch(p) for p in paths):
-            bad.add(f"{status[0]} {paths[-1]}")
+    for commit in out.split("\x01")[1:]:
+        header, *lines = commit.split("\n")
+        author, subject = header.split("\x02", 1)
+        cloud = author.endswith("@anthropic.com")
+        # ponytail: a scheduled run on a machine commits as the owner and is known only by its message
+        unattended = cloud or UNATTENDED_COMMIT.match(subject)
+        for status, *paths in (line.split("\t") for line in lines if line):
+            if paths[0].startswith("raw/") and status[0] in "MDR":
+                bad.add(f"{status[0]} {paths[0]}: raw/ is immutable, only add new files")
+                continue
+            allowed = status[0] not in "DR" and all(UNATTENDED_MAY_CHANGE.fullmatch(p) for p in paths)
+            caught_up = not cloud and status == "A" and NOTE.fullmatch(paths[0])  # a machine's catch-up adds notes
+            if unattended and not allowed and not caught_up:
+                bad.add(f"{status[0]} {paths[-1]}: an unattended run may not change this")
     return sorted(bad)
 
 
@@ -230,11 +248,11 @@ def setup_warning(root, home=Path.home()):
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    if "--unattended" in sys.argv:
-        bad = unattended_overreach(ROOT, sys.argv[sys.argv.index("--unattended") + 1])
-        print("\n".join(bad) or "unattended check: OK")
+    if "--pushed" in sys.argv:
+        bad = pushed_problems(ROOT, sys.argv[sys.argv.index("--pushed") + 1])
+        print("\n".join(bad) or "pushed commits: OK")
         if bad:
-            print("A cloud run changed more than wiki/, index.md and log.md. Review these commits; rules: AGENTS.md, Unattended runs")
+            print("Review these commits. Rules: AGENTS.md, Layout and Unattended runs")
         sys.exit(1 if bad else 0)
     if "--pending" in sys.argv:
         todo = pending(ROOT)

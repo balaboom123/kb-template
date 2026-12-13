@@ -7,7 +7,7 @@ A personal knowledge base that AI agents maintain for you, built on [kb-template
 - **Every project knows your kb.** Each agent session reads a catalog with one line per wiki page, and opens a page only when its line matches the task.
 - **Memory reaches every machine.** Agents in any project save durable facts (your preferences, decisions, lessons) as one-fact notes; a weekly "dream" files them into the wiki.
 - **Rules that hold.** `scripts/check.py` runs before every commit and in GitHub Actions, and blocks anything that breaks the rules.
-- **Upkeep on a schedule.** A monthly lint and a weekly dream run as agent tasks; a cloud run may change only the wiki, the catalog and the log.
+- **Upkeep on a schedule.** A monthly lint and a weekly dream run as agent tasks, and GitHub Actions checks that they change only what they may.
 - **Updates that keep your notes.** The rules and scripts come from the template and your pages and settings stay yours, so a template update merges cleanly.
 
 ## Installation
@@ -89,11 +89,11 @@ Memory flows back in two ways. An agent pushes a one-fact note to `raw/memory/` 
 
 ## Scheduled maintenance
 
-`check.py` covers the mechanical rules on every commit and push. Scheduled agent runs handle the rest. They push straight to `main` under the "Unattended runs" rules in AGENTS.md, and may change only `wiki/`, `index.md` and `log.md`, with one exception: a machine's catch-up also adds notes to `raw/memory/`. GitHub Actions fails a cloud run's push that changes anything else. Skim each run's diff; undo a bad run with `git revert`.
+`check.py` covers the mechanical rules on every commit and push. Scheduled agent runs handle the rest. They push straight to `main`. What they may change is in AGENTS.md under "Unattended runs", and GitHub Actions fails a push that breaks it. Skim each run's diff; undo a bad run with `git revert`.
 
 | Run | Where | When | What it does |
 |---|---|---|---|
-| Lint | Cloud scheduled task at claude.ai/code on your kb repo, model Sonnet | Monthly | Fixes mechanical problems, records judgment findings in `log.md`, reports template updates |
+| Lint | Cloud scheduled task at claude.ai/code on your kb repo, model Sonnet | Monthly | Fixes mechanical problems, records judgment findings in `wiki/open-findings.md`, reports template updates |
 | Dream | Cloud scheduled task on your kb repo, model Sonnet | Weekly | Files the memory notes agents saved in `raw/memory/` into the wiki |
 | Dream catch-up | On each machine ([INSTALL.md](INSTALL.md) step 7) | Weekly | Same, plus the durable facts in that machine's Claude Code auto memory |
 
@@ -122,6 +122,17 @@ read AGENTS.md, and follow its "Dream" workflow under the "Unattended runs" rule
 including commit and push to main. If nothing is worth keeping, change nothing. Reply
 with a short list of the wiki pages you changed.
 ```
+
+## Built on
+
+The method is Karpathy's LLM Wiki. The rules also draw on:
+
+- [Effective context engineering for AI agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) (Anthropic): load context just in time, which is why you read the index first and then only the pages you need.
+- [llms.txt](https://llmstxt.org/): the format of `index.md`.
+- [Agent Skills](https://agentskills.io) and [Claude Code skills](https://code.claude.com/docs/en/skills): the format of `skills/`.
+- [AGENTS.md](https://agents.md/) and [Claude Code memory](https://code.claude.com/docs/en/memory): one rules file for every tool; `CLAUDE.md` imports it.
+- [File over app](https://stephango.com/file-over-app) (Steph Ango): plain Markdown with standard links, readable without any particular app.
+- [Claude Code best practices](https://code.claude.com/docs/en/best-practices): rules that must hold are enforced by a check, not just written here.
 
 ## Contribute
 

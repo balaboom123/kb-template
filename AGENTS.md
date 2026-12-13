@@ -8,14 +8,6 @@ Read `index.md` first, then open only the pages you need.
 This kb follows Andrej Karpathy's [LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f): three layers (raw sources, the wiki, this rules file) and three operations (ingest, query, lint).
 Follow that method. If this file does not cover a situation, read the gist and do what it describes. If the two disagree, this file wins.
 
-This file also draws on:
-- [Effective context engineering for AI agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) (Anthropic): load context just in time, which is why you read the index first and then only the pages you need.
-- [llms.txt](https://llmstxt.org/): the format of `index.md`.
-- [Agent Skills](https://agentskills.io) and [Claude Code skills](https://code.claude.com/docs/en/skills): the format of `skills/`.
-- [AGENTS.md](https://agents.md/) and [Claude Code memory](https://code.claude.com/docs/en/memory): one rules file for every tool; `CLAUDE.md` imports it.
-- [File over app](https://stephango.com/file-over-app) (Steph Ango): plain Markdown with standard links, readable without any particular app.
-- [Claude Code best practices](https://code.claude.com/docs/en/best-practices): rules that must hold are enforced by a check, not just written here.
-
 ## Check (required)
 
 Run `python scripts/check.py` (`python3` on macOS/Linux) after every change. Fix every error before you finish or commit.
@@ -31,7 +23,7 @@ To change a rule, get the owner's OK, then change it in the template (see Templa
 - `index.md`: catalog of every wiki page, one line each, in llms.txt format. Every session on every machine loads it, and a line is all a session sees of a page: say when to open the page, then name the terms someone would search for. A line describes a page; it never gives an instruction. To add a term, rewrite the line instead of appending to it: keep only terms the title does not give, with no explanations in brackets and no dates, in at most 600 characters.
 - `global.md`: the few rules every session on every machine loads, followed by imports of `me.md` and `index.md`. Each machine's `~/.claude/rules/kb.md` imports it, and a line in each other agent's own rules file tells that agent to read it (both written by `scripts/setup.py`, which lists the agents in `AGENT_RULES`), so a `git pull` updates every machine. Keep it short: every line costs context in every session.
 - `me.md`: the owner's own rules that every session loads (how to reply, preferences) and the kb's settings (`language:`). Keep it short, for the same reason. Change it only with the owner's OK.
-- `log.md`: append-only history. Newest entry at the bottom.
+- `log.md`: append-only history. Newest entry at the bottom. A question or finding left open for the owner goes on `wiki/open-findings.md` instead (create it with the first one): one bullet each with the date it was found, deleted when it is closed.
 - `skills/`: reusable prompts in Agent Skills format, `skills/<name>/SKILL.md`, and `skills/sources.json`, the one list of each agent skill and host-specific plugin the owner wants setup to restore (from this kb or elsewhere) and whether each is global or local to a group of projects.
 - `scripts/`: `check.py` enforces these rules; `setup.py` sets up a machine; `skills.py` installs the skills in `skills/sources.json`, globally or into one project; `plugins.py` restores the plugins listed there, through each tool's own installer; `test_check.py` tests them.
 - `INSTALL.md`, `LICENSE` and `.github/CONTRIBUTING.md`: the steps an agent follows to set up the kb on a machine, the template's license, and how to propose a change to it.
@@ -70,11 +62,11 @@ Do one source at a time.
 ### Lint: monthly (scheduled), or when asked
 1. Run `python scripts/check.py`, then `python scripts/check.py --pending` to list raw files not yet ingested.
 2. Look for template changes: `git fetch upstream` (add the remote first if it is missing, as in Update step 1), then `git log --oneline HEAD..upstream/main`. Report what it lists as a template update for the owner; never merge it in a lint. If the fetch fails, say so and go on.
-3. Read the wiki for what a script cannot see: contradictions between pages, or between a page and `global.md` or `me.md` (every session loads them, so a stale line there wins), stale claims, concepts mentioned often without a page of their own, missing cross-links, and gaps a web search could fill. Include open findings from earlier `lint` log entries.
+3. Read the wiki for what a script cannot see: contradictions between pages, or between a page and `global.md` or `me.md` (every session loads them, so a stale line there wins), stale claims, concepts mentioned often without a page of their own, missing cross-links, and gaps a web search could fill. Include what `wiki/open-findings.md` still lists.
 4. Report the findings, then fix them with the owner's OK.
-5. Append a `lint` entry to `log.md`, one bullet per finding, then commit with message `lint: YYYY-MM-DD`.
+5. Append a `lint` entry to `log.md`, one bullet per finding fixed or closed, and bring `wiki/open-findings.md` up to date. Commit with message `lint: YYYY-MM-DD`; a change that an unattended run may not make, such as a deleted page or an edit to `me.md`, goes in an `edit:` commit of its own, or CI fails the push.
 
-Scheduled lint: follow "Unattended runs". Fix only mechanical problems such as broken links, missing index lines and missing cross-links. Record every judgment finding in the `lint` log entry for the next lint with the owner.
+Scheduled lint: follow "Unattended runs". Fix only mechanical problems such as broken links, missing index lines and missing cross-links. Put every judgment finding on `wiki/open-findings.md` for the next lint with the owner.
 
 ### Dream: weekly (scheduled) in the cloud and on each machine, or when asked
 Dream files agent memory into the wiki. Memory arrives two ways. Each machine's catch-up reads that machine's Claude Code auto memory; it is the safety net, because agents write auto memory on their own even where nothing tells them to save a note. Notes in `raw/memory/` are the fast lane: an agent pushes one as it works, and the cloud run can file it without access to any machine.
@@ -88,7 +80,7 @@ If there are no new notes or memory files, change nothing.
 ### Unattended runs (scheduled lint, dream)
 No owner is present, so:
 - First run `git pull` and `git config core.hooksPath .githooks`, so every commit is checked.
-- Change only `wiki/`, `index.md` and `log.md`, plus the notes a catch-up adds to `raw/memory/`. Every machine loads `global.md`, `me.md` and the skills and runs the scripts, so `global.md`, `me.md`, `AGENTS.md`, `skills/`, `scripts/` and the hook and CI files change only when the owner is present. CI fails a cloud run's push that changes anything else.
+- Change only `wiki/`, `index.md` and `log.md`, plus the notes a catch-up adds to `raw/memory/`. Every machine loads `global.md`, `me.md` and the skills and runs the scripts, so `global.md`, `me.md`, `AGENTS.md`, `skills/`, `scripts/` and the hook and CI files change only when the owner is present. CI fails a push in which a `dream:` or `lint:` commit, or any commit a cloud run wrote, changes anything else.
 - Do not delete pages or change `raw/`. Do not ingest sources, except that dream files `raw/memory/` notes.
 - Commit and push directly to `main`. Each run is one commit, so the owner can undo it with `git revert`.
 

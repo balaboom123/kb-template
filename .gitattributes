@@ -1,1 +1,3 @@
 .githooks/* text eol=lf
+# entries are only ever added, so when two machines add one, keep both
+log.md merge=union

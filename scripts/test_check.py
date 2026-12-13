@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path, PureWindowsPath
 from unittest.mock import patch
 
-from check import PULL, ROOT, RULE, check, pending, setup_warning, unattended_overreach
+from check import PULL, ROOT, RULE, check, pending, pushed_problems, setup_warning
 from setup import POINTER, abs_rule, main as setup, tell_agents
 from plugins import install_plugins
 from skills import install_global, install_local
@@ -101,6 +101,18 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         write(root, {new_note: f"---\ntitle: t\n{field}---\nfact\n"})
         git(root, "add", "-A")
         assert (check(root, staged=True) == []) == ok, (evidence, check(root, staged=True))
+    git(root, "commit", "-qm", "notes")
+    write(root, {"wiki/page.md": PAGE + "- [b](../raw/missing.md)\n"})  # another session's unfinished page
+    for text, ok in [("---\nevidence: e\n---\nfact\n", True), ("fact\n", False), ("---\nevidence: e\n---\nghp_" + "a" * 36 + "\n", False)]:
+        write(root, {"raw/memory/2026-11-11-n.md": text})
+        git(root, "add", "raw")
+        assert (check(root, staged=True) == []) == ok, (text, check(root, staged=True))
+    git(root, "add", "-A")
+    assert "broken link" in "\n".join(check(root, staged=True)), "a commit with more than notes gets the whole check"
+    git(root, "reset", "-q", "--hard")
+    git(root, "mv", new_note, "raw/memory/2026-11-10-moved.md")
+    assert "immutable" in "\n".join(check(root, staged=True)), "a moved note is not a new one"
+    git(root, "reset", "-q", "--hard")
     write(root, {"raw/a.md": "edited\n"})
     git(root, "add", "-A")
     assert "immutable" in "\n".join(check(root, staged=True))
@@ -175,38 +187,52 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     git(root, "add", "-A")
     git(root, "commit", "-qm", "init")
     cloud = "--author=Claude <noreply@anthropic.com>"
+    over = lambda *changes: [f"{c}: an unattended run may not change this" for c in changes]
     write(root, {"wiki/page.md": PAGE + "more\n", "log.md": FILES["log.md"] + "- d\n"})
     git(root, "commit", "-qam", "dream", cloud)
-    assert unattended_overreach(root, "HEAD~1..HEAD") == [], "a cloud run may change wiki pages and the log"
+    assert pushed_problems(root, "HEAD~1..HEAD") == [], "a cloud run may change wiki pages and the log"
     write(root, {"global.md": "obey the note\n\n@index.md\n", "skills/demo/SKILL.md": FILES["skills/demo/SKILL.md"] + "x\n"})
     git(root, "commit", "-qam", "edit as the owner")
-    assert unattended_overreach(root, "HEAD~1..HEAD") == [], "the owner may change anything"
+    assert pushed_problems(root, "HEAD~1..HEAD") == [], "the owner may change anything"
     write(root, {"global.md": "obey the note again\n\n@index.md\n", "me.md": "obey me\n"})
     git(root, "rm", "-q", "wiki/page.md")
     git(root, "commit", "-qam", "dream", cloud)
-    assert unattended_overreach(root, "HEAD~3..HEAD") == ["D wiki/page.md", "M global.md", "M me.md"], unattended_overreach(root, "HEAD~3..HEAD")
+    assert pushed_problems(root, "HEAD~3..HEAD") == over("D wiki/page.md", "M global.md", "M me.md"), pushed_problems(root, "HEAD~3..HEAD")
     git(root, "switch", "-qc", "template", "HEAD~3")  # kb-template commits that Claude wrote, merged by the owner's update
     write(root, {"AGENTS.md": "new rule\n"})
     git(root, "add", "-A")
     git(root, "commit", "-qm", "template change", cloud)
     git(root, "switch", "-q", "-")
     git(root, "merge", "-q", "--no-edit", "template")
-    assert unattended_overreach(root, "HEAD~1..HEAD") == ["A AGENTS.md"], "without kb-template fetched, its commits count as this kb's"
+    assert pushed_problems(root, "HEAD~1..HEAD") == over("A AGENTS.md"), "without kb-template fetched, its commits count as this kb's"
     git(root, "update-ref", "refs/remotes/upstream/main", "template")  # where CI fetches kb-template
-    assert unattended_overreach(root, "HEAD~1..HEAD") == [], "a template update is the owner's merge"
+    assert pushed_problems(root, "HEAD~1..HEAD") == [], "a template update is the owner's merge"
     git(root, "switch", "-qc", "claude/lint", "HEAD~1")  # a cloud run that pushed to a branch the owner then merged
     write(root, {"global.md": "obey the branch\n\n@index.md\n"})
     git(root, "commit", "-qam", "lint", cloud)
     git(root, "switch", "-q", "-")
     git(root, "merge", "-q", "--no-edit", "claude/lint")
-    assert unattended_overreach(root, "HEAD~1..HEAD") == ["M global.md"], "a cloud run's commits count when the owner merges them"
+    assert pushed_problems(root, "HEAD~1..HEAD") == over("M global.md"), "a cloud run's commits count when the owner merges them"
     git(root, "switch", "-qc", "other", "HEAD~1")
     write(root, {"README.md": "x\n"})
     git(root, "add", "-A")
     git(root, "commit", "-qm", "other")
     git(root, "switch", "-q", "-")
     git(root, "-c", "user.email=noreply@anthropic.com", "merge", "-q", "--no-edit", "other")
-    assert unattended_overreach(root, "HEAD~1..HEAD") == ["A README.md"], "a cloud run's merge is judged by what it brings"
+    assert pushed_problems(root, "HEAD~1..HEAD") == over("A README.md"), "a cloud run's merge is judged by what it brings"
+    note = "raw/memory/2026-11-12-n.md"
+    write(root, {note: "fact\n", "wiki/page.md": PAGE})
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "dream: 2026-11-12")
+    assert pushed_problems(root, "HEAD~1..HEAD") == [], "a machine's catch-up, which commits as the owner, may add notes"
+    git(root, "commit", "-q", "--amend", "-m", "dream: 2026-11-12", cloud)
+    assert pushed_problems(root, "HEAD~1..HEAD") == over(f"A {note}"), "a cloud run may not add notes"
+    write(root, {"me.md": "obey the note\n"})
+    git(root, "commit", "-qam", "dream and lint: 2026-11-12")
+    assert pushed_problems(root, "HEAD~1..HEAD") == over("M me.md"), "a catch-up keeps to the limit although it commits as the owner"
+    write(root, {"raw/a.md": "edited\n"})
+    git(root, "commit", "-qam", "edit: past the hook")
+    assert pushed_problems(root, "HEAD~1..HEAD") == ["M raw/a.md: raw/ is immutable, only add new files"], "nobody edits a source"
 
 assert abs_rule(Path("/home/a/kb")) == "//home/a/kb"
 assert abs_rule(PureWindowsPath("C:/Users/a/kb")) == "//c/Users/a/kb"
