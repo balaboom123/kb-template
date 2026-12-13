@@ -100,6 +100,10 @@ def check(root, staged=False):
         if f"](wiki/{p.name}" not in index_text:
             err(p, "not listed in index.md")
 
+    for n, line in enumerate(index_text.splitlines(), 1):
+        if line.startswith("- [") and len(line) > 600:  # every session loads the catalog
+            err(index, f"line {n} has {len(line)} characters; rewrite it in at most 600")
+
     log = root / "log.md"
     for p in pages + [index, log]:
         if "[[" in CODE.sub("", read(p)):

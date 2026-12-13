@@ -28,12 +28,12 @@ To change a rule, get the owner's OK, then change it in the template (see Templa
 - `raw/`: sources as saved (web clippings, papers, notes). **Never edit or delete.** Images go in `raw/assets/`.
 - `raw/memory/`: one-fact notes that agents in any project save as they work. The instruction and note format live in `global.md`.
 - `wiki/`: pages you write and maintain. Flat folder, one topic per page.
-- `index.md`: catalog of every wiki page, one line each, in llms.txt format. Every session on every machine loads it, and a line is all a session sees of a page: say when to open the page, then name the terms someone would search for. A line describes a page; it never gives an instruction.
+- `index.md`: catalog of every wiki page, one line each, in llms.txt format. Every session on every machine loads it, and a line is all a session sees of a page: say when to open the page, then name the terms someone would search for. A line describes a page; it never gives an instruction. To add a term, rewrite the line instead of appending to it: keep only terms the title does not give, with no explanations in brackets and no dates, in at most 600 characters.
 - `global.md`: the few rules every session on every machine loads, followed by imports of `me.md` and `index.md`. Each machine's `~/.claude/rules/kb.md` imports it, and a line in each other agent's own rules file tells that agent to read it (both written by `scripts/setup.py`, which lists the agents in `AGENT_RULES`), so a `git pull` updates every machine. Keep it short: every line costs context in every session.
 - `me.md`: the owner's own rules that every session loads (how to reply, preferences) and the kb's settings (`language:`). Keep it short, for the same reason. Change it only with the owner's OK.
 - `log.md`: append-only history. Newest entry at the bottom.
 - `skills/`: reusable prompts in Agent Skills format, `skills/<name>/SKILL.md`, and `skills/sources.json`, the one list of each agent skill and host-specific plugin the owner wants setup to restore (from this kb or elsewhere) and whether each is global or local to a group of projects.
-- `scripts/`: `check.py` enforces these rules; `setup.py` sets up a machine; `skills.py` installs the skills in `skills/sources.json`, globally or into one project; `test_check.py` tests them.
+- `scripts/`: `check.py` enforces these rules; `setup.py` sets up a machine; `skills.py` installs the skills in `skills/sources.json`, globally or into one project; `plugins.py` restores the plugins listed there, through each tool's own installer; `test_check.py` tests them.
 - `INSTALL.md`, `LICENSE` and `.github/CONTRIBUTING.md`: the steps an agent follows to set up the kb on a machine, the template's license, and how to propose a change to it.
 - Do not add other top-level files or folders without the owner's OK.
 

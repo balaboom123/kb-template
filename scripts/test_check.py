@@ -44,6 +44,7 @@ BAD = [  # (extra or replaced files, expected error fragment)
     ({"wiki/page.md": PAGE.replace("# Page", "Page")}, "H1"),
     ({"wiki/page.md": PAGE.replace("## Sources", "## Refs")}, "Sources"),
     ({"wiki/orphan.md": PAGE}, "not listed"),
+    ({"index.md": FILES["index.md"].replace("summary", "s" * 600)}, "at most 600"),
     ({"wiki/page.md": PAGE + "See [[other]].\n"}, "wikilinks"),
     ({"wiki/page.md": PAGE + "- [b](../raw/missing.md)\n"}, "broken link"),
     ({"log.md": "# Log\n\n## 2026-11-07 ingest A\n"}, "bad log entry"),

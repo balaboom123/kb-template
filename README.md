@@ -59,7 +59,7 @@ kb/
 │  └─ memory/    one-fact notes agents save from any project
 ├─ wiki/         yours: pages the agent maintains
 ├─ skills/       yours: your own skills, and sources.json, the skills and plugins each machine installs
-├─ scripts/      check.py enforces the rules; setup.py sets up a machine; skills.py installs skills; test_check.py tests them
+├─ scripts/      check.py enforces the rules; setup.py sets up a machine; skills.py installs skills; plugins.py restores plugins; test_check.py tests them
 ├─ LICENSE       MIT, for the template's files
 ├─ .githooks/    runs check.py before every commit
 └─ .github/      GitHub Actions runs check.py and the tests after every push; CONTRIBUTING.md
@@ -75,7 +75,7 @@ Entries marked "yours" belong to you: the template never changes them after you 
 | Turn a source into wiki pages | "ingest raw/xxx.md" |
 | Look something up | "check the kb: ..." |
 | Health check | "lint the kb" (also runs monthly, see below) |
-| Add a reusable prompt | Write `skills/<name>/SKILL.md`, list it in `skills/sources.json`, then run `python scripts/setup.py` again on each machine |
+| Add a reusable prompt | Write `skills/<name>/SKILL.md`, list it in `skills/sources.json`, then, on each machine, run `python scripts/setup.py` for a `global` skill, or `python scripts/skills.py link <project> <group or skill>...` for any other: a group name links every skill and plugin in that group, and you can name several groups and single skills at once |
 | Change your own rules every session loads | Edit `me.md`; each machine gets it at its next `git pull` |
 | Get the template's improvements | "update the kb from the template" (see below) |
 
@@ -89,7 +89,7 @@ Memory flows back in two ways. An agent pushes a one-fact note to `raw/memory/` 
 
 ## Scheduled maintenance
 
-`check.py` covers the mechanical rules on every commit and push. Scheduled agent runs handle the rest. They push straight to `main` under the "Unattended runs" rules in AGENTS.md, and may change only `wiki/`, `index.md` and `log.md`; GitHub Actions fails a cloud run's push that changes anything else. Skim each run's diff; undo a bad run with `git revert`.
+`check.py` covers the mechanical rules on every commit and push. Scheduled agent runs handle the rest. They push straight to `main` under the "Unattended runs" rules in AGENTS.md, and may change only `wiki/`, `index.md` and `log.md`, with one exception: a machine's catch-up also adds notes to `raw/memory/`. GitHub Actions fails a cloud run's push that changes anything else. Skim each run's diff; undo a bad run with `git revert`.
 
 | Run | Where | When | What it does |
 |---|---|---|---|
