@@ -210,6 +210,9 @@ def doctor(project=None, wanted=(), root=ROOT, home=Path.home()):
             codex = {p["id"] for p in plugins if p.get("host") == "codex"}
             rows += [("missing", f"codex plugin {ident}", fix(ident)) for ident in sorted(codex - enabled)]
             rows += [("extra", f"codex plugin {ident}", "not in skills/sources.json") for ident in sorted(enabled - codex)]
+    keep = set(data.get("keep", []))  # what the owner keeps outside the list, such as a skill an app installs
+    rows = [("kept", where, detail) if status == "extra" and (where.name if isinstance(where, Path) else where.split()[-1])
+            in keep else (status, where, detail) for status, where, detail in rows]
     counts = [f"{len(listed(base / '.claude' / 'skills'))} in {base / '.claude' / 'skills'}"]
     counts += [f"{len(names)} in plugin {ident}" for ident, names in sorted(by_plugin.items()) if not project and names]
     rows.append(("count", "skills Claude lists", ", ".join(counts)))
@@ -240,7 +243,7 @@ if __name__ == "__main__":
         for status, where, detail in rows:
             if status != "own":  # the project's own skills are counted, not listed
                 print(f"{status:8} {where}  ({detail})")
-        sys.exit(1 if any(status not in ("own", "count") for status, *_ in rows) else 0)
+        sys.exit(1 if any(status not in ("own", "count", "kept") for status, *_ in rows) else 0)
     elif command == ["prune"]:
         prune(project, args[1:], "--apply" in sys.argv)
     else:

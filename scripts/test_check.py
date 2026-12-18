@@ -219,6 +219,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     shutil.rmtree(project / ".agents/skills")
     link(project / ".agents/skills", project / ".claude/skills")  # one folder serves both hosts
     assert drift(project) == found, "a folder linked to another is checked once"
+    write(root, {"skills/sources.json": json.dumps({**json.loads(WEB["skills/sources.json"]), "keep": ["q@m"]})})
+    assert ("kept", "plugin q@m") in drift(project), "the owner can keep something outside the list"
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     root = Path(tmp)
