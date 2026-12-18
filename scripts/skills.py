@@ -18,7 +18,6 @@ given, prune removes the links to everything else.
 import json
 import os
 import re
-import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -135,7 +134,7 @@ def install_local(project, wanted, root=ROOT, home=Path.home()):
 def is_link(path):
     """A symlink, or a Windows junction (os.path.isjunction arrived only in Python 3.12)."""
     try:
-        return os.path.islink(path) or getattr(os.lstat(path), "st_reparse_tag", None) == stat.IO_REPARSE_TAG_MOUNT_POINT
+        return os.path.islink(path) or getattr(os.lstat(path), "st_reparse_tag", None) == 0xA0000003  # IO_REPARSE_TAG_MOUNT_POINT, Windows only
     except OSError:
         return False
 
