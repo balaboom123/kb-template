@@ -211,7 +211,7 @@ def doctor(project=None, wanted=(), root=ROOT, home=Path.home()):
             rows += [("missing", f"codex plugin {ident}", fix(ident)) for ident in sorted(codex - enabled)]
             rows += [("extra", f"codex plugin {ident}", "not in skills/sources.json") for ident in sorted(enabled - codex)]
     keep = set(data.get("keep", []))  # what the owner keeps outside the list, such as a skill an app installs
-    rows = [("kept", where, detail) if status == "extra" and (where.name if isinstance(where, Path) else where.split()[-1])
+    rows = [("kept", where, "in the keep list") if status == "extra" and (where.name if isinstance(where, Path) else where.split()[-1])
             in keep else (status, where, detail) for status, where, detail in rows]
     counts = [f"{len(listed(base / '.claude' / 'skills'))} in {base / '.claude' / 'skills'}"]
     counts += [f"{len(names)} in plugin {ident}" for ident, names in sorted(by_plugin.items()) if not project and names]
