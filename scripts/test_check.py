@@ -1,5 +1,7 @@
 """Self-check for check.py. Run: python scripts/test_check.py"""
 import json
+import os
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path, PureWindowsPath
@@ -8,7 +10,7 @@ from unittest.mock import patch
 from check import PULL, ROOT, RULE, check, pending, pushed_problems, setup_warning
 from setup import POINTER, abs_rule, main as setup, tell_agents
 from plugins import install_plugins
-from skills import install_global, install_local
+from skills import doctor, install_global, install_local, link, prune
 
 PAGE = "---\nupdated: 2026-11-07\n---\n# Page\nSummary.\n\n## Sources\n- [a](../raw/a.md)\n"
 FILES = {
@@ -154,14 +156,15 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     assert (home / ".codex/AGENTS.override.md").read_text() == "temporary rules\n\n" + POINTER, "Codex reads only the override when there is one"
     assert POINTER.strip() in (ROOT / "INSTALL.md").read_text(encoding="utf-8"), "INSTALL.md gives other agents the same line"
     assert not (home / ".claude/skills/demo").is_symlink(), "setup never replaces what is already there"
-    assert all((home / t / "skills/demo/SKILL.md").exists() for t in (".agents", ".codex", ".gemini")), "a global skill reaches every tool"
+    assert (home / ".agents/skills/demo/SKILL.md").exists(), "a global skill reaches the agents that read .agents/skills"
+    assert not (home / ".codex/skills").exists() and not (home / ".gemini/skills").exists(), "Codex and Gemini read .agents/skills"
     project = Path(tmp) / "project"
     write(root, WEB)
     write(project, {"README.md": "x\n"})
     git(project, "init", "-q")
     install_local(project, ["frontend"], root, home)
     install_local(project, ["frontend"], root, home)  # safe to run again
-    assert (project / ".gemini/skills/web/SKILL.md").exists() and not (home / ".claude/skills/web").exists()
+    assert (project / ".agents/skills/web/SKILL.md").exists() and not (home / ".claude/skills/web").exists()
     excluded = (project / ".git/info/exclude").read_text(encoding="utf-8").splitlines()
     assert "/.claude/skills/web" in excluded and len(excluded) == len(set(excluded)), excluded
     git(project, "add", "-A")
@@ -179,6 +182,43 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     assert (broken / ".claude/skills/web/SKILL.md").exists()
     git(broken, "add", "-A")
     assert "skills" not in subprocess.run(["git", "status", "--short"], cwd=broken, capture_output=True, text=True).stdout, "links made before the stop stay out of git"
+
+# doctor reports every way a home or a project differs from skills/sources.json; prune removes only the stray links
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+    tmp = Path(tmp)
+    home, root, project, elsewhere = tmp / "home", tmp / "kb", tmp / "project", tmp / "elsewhere"
+    write(root, {**FILES, **WEB})
+    write(elsewhere, {"stray/SKILL.md": "---\nname: stray\ndescription: x\n---\n"})
+    install_global(root, home)
+    drift = lambda *args: [(status, Path(where).name if isinstance(where, Path) else where)
+                           for status, where, _ in doctor(*args, root=root, home=home) if status not in ("own", "count")]
+    assert drift() == [], drift()
+    link(home / ".claude/skills/stray", elsewhere / "stray")  # linked by hand
+    link(home / ".codex/skills/demo", root / "skills/demo")  # left by an older setup
+    write(home, {".agents/skills/copy/SKILL.md": "a copy\n"})
+    found = drift()
+    assert {("extra", "stray"), ("old", "demo"), ("extra", "copy")} <= set(found), found
+    prune(root=root, home=home)
+    assert (home / ".claude/skills/stray").exists(), "prune only reports until told to apply"
+    prune(apply=True, root=root, home=home)
+    assert not os.path.lexists(home / ".claude/skills/stray") and not os.path.lexists(home / ".codex/skills/demo")
+    assert (elsewhere / "stray/SKILL.md").exists() and (root / "skills/demo/SKILL.md").exists(), "a link goes, never its target"
+    assert (home / ".agents/skills/copy/SKILL.md").exists(), "a real folder is left for the owner"
+    write(project, {".claude/skills/mine/SKILL.md": "---\nname: mine\ndescription: x\n---\n"})
+    git(project, "init", "-q")
+    git(project, "add", "-A")
+    install_local(project, ["frontend"], root, home)
+    assert drift(project) == [], drift(project)
+    write(home, {".claude/skills/mine/SKILL.md": "a personal skill of the same name\n",
+                 "plugins/p/skills/mine/SKILL.md": "---\nname: mine\ndescription: x\n---\n",
+                 ".claude/plugins/installed_plugins.json": json.dumps({"plugins": {
+                     "p@m": [{"scope": "user", "installPath": str(home / "plugins/p")}],
+                     "q@m": [{"scope": "local", "projectPath": str(project)}]}})})
+    found = drift(project)
+    assert {("shadow", "mine"), ("dup", "mine"), ("extra", "plugin q@m")} <= set(found), found
+    shutil.rmtree(project / ".agents/skills")
+    link(project / ".agents/skills", project / ".claude/skills")  # one folder serves both hosts
+    assert drift(project) == found, "a folder linked to another is checked once"
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     root = Path(tmp)

@@ -25,7 +25,7 @@ To change a rule, get the owner's OK, then change it in the template (see Templa
 - `me.md`: the owner's own rules that every session loads (how to reply, preferences) and the kb's settings (`language:`). Keep it short, for the same reason. Change it only with the owner's OK.
 - `log.md`: append-only history. Newest entry at the bottom. A question or finding left open for the owner goes on `wiki/open-findings.md` instead (create it with the first one): one bullet each with the date it was found, deleted when it is closed.
 - `skills/`: reusable prompts in Agent Skills format, `skills/<name>/SKILL.md`, and `skills/sources.json`, the one list of each agent skill and host-specific plugin the owner wants setup to restore (from this kb or elsewhere) and whether each is global or local to a group of projects.
-- `scripts/`: `check.py` enforces these rules; `setup.py` sets up a machine; `skills.py` installs the skills in `skills/sources.json`, globally or into one project; `plugins.py` restores the plugins listed there, through each tool's own installer; `test_check.py` tests them.
+- `scripts/`: `check.py` enforces these rules; `setup.py` sets up a machine; `skills.py` installs the skills in `skills/sources.json`, globally or into one project, and its `doctor` lists what differs from that file; `plugins.py` restores the plugins listed there, through each tool's own installer; `test_check.py` tests them.
 - `INSTALL.md`, `LICENSE` and `.github/CONTRIBUTING.md`: the steps an agent follows to set up the kb on a machine, the template's license, and how to propose a change to it.
 - Do not add other top-level files or folders without the owner's OK.
 

@@ -3,12 +3,16 @@
 Usage:
   python scripts/skills.py global                            global skills and plugins (setup.py runs this)
   python scripts/skills.py link <project> <group|name>...    project-scoped skills and plugins
+  python scripts/skills.py doctor [<project> [<group|name>...]]           what differs from skills/sources.json
+  python scripts/skills.py prune [<project> [<group|name>...]] [--apply]  remove the links it does not list
 
 Each third-party repo is cloned once into ~/skills-src/<owner>__<repo>, and every link points there, so a
-`git pull` in the clone updates every project. A skill is linked into the skills/ folder of all four tools
-(.claude, .agents, .codex, .gemini). In a project, the links are added to .git/info/exclude so they are never
-committed, and a plugin is installed with `--scope local` (.claude/settings.local.json, also never committed).
-It only adds: anything already at a link path is left alone and reported.
+`git pull` in the clone updates every project. A skill is linked into .claude/skills, which Claude Code reads,
+and .agents/skills, which Codex, Gemini CLI, Antigravity and Kimi read. In a project, the links are added to
+.git/info/exclude so they are never committed, and a plugin is installed with `--scope local`
+(.claude/settings.local.json, also never committed). `global` and `link` only add: anything already at a link
+path is left alone and reported. `doctor` reports what the manifest does not explain, and `prune` removes the
+links among it; with no group or name given, a project wants what it already links or installs.
 """
 import json
 import os
@@ -20,7 +24,10 @@ from pathlib import Path
 from plugins import install_plugins
 
 ROOT = Path(__file__).resolve().parent.parent
-TOOLS = (".claude", ".agents", ".codex", ".gemini")
+TOOLS = (".claude", ".agents")
+OLD = (".codex/skills", ".gemini/skills")  # setup linked these too until Codex and Gemini read .agents/skills
+APP = {"synced"}  # the Claude app keeps the skills it syncs from claude.ai in ~/.claude/skills/synced
+CODEX_APP = {"openai-bundled", "openai-primary-runtime"}  # marketplaces Codex itself ships
 
 
 def skill_dirs(data):
@@ -52,9 +59,13 @@ def sources(root=ROOT):
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"skills": [], "plugins": []}
 
 
+def clone_dir(entry, home, root):
+    return root if entry["repo"] == "kb" else home / "skills-src" / entry["repo"].replace("/", "__")
+
+
 def source_dir(entry, home, root):
     """The folder holding the skill's SKILL.md; clones its repo first if this machine lacks it."""
-    clone = root if entry["repo"] == "kb" else home / "skills-src" / entry["repo"].replace("/", "__")
+    clone = clone_dir(entry, home, root)
     if not clone.exists():
         clone.parent.mkdir(parents=True, exist_ok=True)
         # skip Git LFS: skills are plain text, and the hook LFS adds trips git's clone protection
@@ -98,14 +109,20 @@ def install_global(root=ROOT, home=Path.home()):
     install_plugins([p for p in data["plugins"] if p["group"] == "global"], "user", home, root)
 
 
-def install_local(project, wanted, root=ROOT, home=Path.home()):
-    data = sources(root)
+def wanted_entries(data, wanted):
+    """The skills and plugins a project asks for by group or name."""
     pick = lambda items, key: [i for i in items if i["group"] in wanted or i[key] in wanted]
     skills = pick(data["skills"], "name")
     plugins = pick([p for p in data["plugins"] if p["group"] != "global" or p.get("host", "claude") == "claude"], "id")
     unknown = set(wanted) - {i["group"] for i in data["skills"] + data["plugins"]} - {s["name"] for s in skills} - {p["id"] for p in plugins}
     if unknown or "global" in wanted:
         sys.exit(f"not a local group or entry in skills/sources.json: {', '.join(sorted(unknown | {'global'} & set(wanted)))}")
+    return skills, plugins
+
+
+def install_local(project, wanted, root=ROOT, home=Path.home()):
+    data = sources(root)
+    skills, plugins = wanted_entries(data, wanted)
     # exclude first: git lists the files inside a junction, so a run that stops partway must not leave links to commit
     directories = skill_dirs(data)
     exclude(project, [f"{directory}/{s['name']}" for s in skills for directory in directories])
@@ -113,11 +130,118 @@ def install_local(project, wanted, root=ROOT, home=Path.home()):
     install_plugins(plugins, "local", project, root)
 
 
+def is_link(path):
+    return os.path.islink(path) or getattr(os.path, "isjunction", lambda _: False)(path)
+
+
+def same(a, b):
+    return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+
+
+def inside(path, base):
+    return os.path.normcase(os.path.realpath(path)).startswith(os.path.normcase(os.path.realpath(base)) + os.sep)
+
+
+def listed(folder):
+    """The skills under `folder` that Claude lists to the model, which skips those marked for the user to call only."""
+    return [skill.parent.name for skill in sorted(folder.glob("*/SKILL.md"))
+            if "\ndisable-model-invocation: true" not in skill.read_text(encoding="utf-8", errors="replace").split("\n---", 1)[0]]
+
+
+def doctor(project=None, wanted=(), root=ROOT, home=Path.home()):
+    """Rows of (status, where, detail) for every way this home, or this project, differs from skills/sources.json."""
+    data = sources(root)
+    base = project or home
+    record = home / ".claude" / "plugins" / "installed_plugins.json"
+    installed = json.loads(record.read_text(encoding="utf-8"))["plugins"] if record.exists() else {}
+    scope = "local" if project else "user"
+    have = {ident for ident, entries in installed.items() for e in entries if e.get("scope") == scope
+            and (not project or e.get("projectPath") and same(e["projectPath"], project))}
+    if project is None:
+        skills = [s for s in data["skills"] if s["group"] == "global"]
+        plugins = [p for p in data["plugins"] if p["group"] == "global"]
+    else:
+        wanted = wanted or {s["name"] for s in data["skills"] for d in skill_dirs(data) if os.path.lexists(
+            project / d / s["name"]) and not inside(project / d / s["name"], project)} | have & {p["id"] for p in data["plugins"]}
+        skills, plugins = wanted_entries(data, wanted) if wanted else ([], [])
+    expect = {s["name"]: clone_dir(s, home, root) / s["path"] for s in skills}
+    fix = lambda name: f"python scripts/skills.py link {project} {name}" if project else "python scripts/setup.py"
+    tracked = subprocess.run(["git", "ls-files", "--", *skill_dirs(data)], cwd=project, capture_output=True,
+                             encoding="utf-8").stdout.splitlines() if project else []
+    tracked = {line.split("/")[-2] for line in tracked if line.endswith("/SKILL.md")}
+    rows, seen = [], set()
+    for directory in [*skill_dirs(data), *OLD]:
+        folder = base / directory
+        if os.path.normcase(os.path.realpath(folder)) in seen:
+            continue  # a folder linked to another, as .agents/skills to .claude/skills, is checked once
+        seen.add(os.path.normcase(os.path.realpath(folder)))
+        if directory not in OLD:
+            rows += [("missing", folder / name, fix(name)) for name in expect if not os.path.lexists(folder / name)]
+        for path in sorted(folder.iterdir()) if folder.is_dir() else ():
+            if path.name.startswith(".") or path.name in APP:
+                continue
+            if directory in OLD:
+                rows.append(("old", path, "no agent needs this folder; prune removes the link" if is_link(path) else "remove by hand"))
+            elif project and (is_link(path) and inside(path, project) or not is_link(path) and path.name in tracked):
+                rows.append(("own", path, "the project's own skill"))
+            elif path.name in expect:
+                if not (is_link(path) and same(path, expect[path.name])):
+                    rows.append(("wrong", path, f"should link {expect[path.name]}; fix by hand"))
+            else:
+                rows.append(("extra", path, "not in skills/sources.json; prune removes the link" if is_link(path) else "remove by hand"))
+    want = {p["id"] for p in plugins if p.get("host", "claude") == "claude"}
+    rows += [("missing", f"plugin {ident}", fix(ident)) for ident in sorted(want - have)]
+    rows += [("extra", f"plugin {ident}", f"claude plugin uninstall {ident} --scope {scope}") for ident in sorted(have - want)]
+    by_plugin = {ident: listed(Path(e["installPath"]) / "skills") for ident, entries in installed.items()
+                 for e in entries if e.get("scope") == "user" and e.get("installPath")}
+    if project:
+        user = {path.name for path in (home / ".claude" / "skills").iterdir()} if (home / ".claude" / "skills").is_dir() else set()
+        for name in listed(project / ".claude" / "skills"):
+            if name in user:
+                rows.append(("shadow", project / ".claude" / "skills" / name, f"~/.claude/skills/{name} wins over it"))
+            rows += [("dup", project / ".claude" / "skills" / name, f"plugin {ident} lists it too")
+                     for ident, names in by_plugin.items() if name in names]
+    else:
+        config = home / ".codex" / "config.toml"
+        if config.exists():
+            import tomllib
+            enabled = {ident for ident, value in tomllib.loads(config.read_text(encoding="utf-8")).get("plugins", {}).items()
+                       if value.get("enabled", True) and ident.split("@")[-1] not in CODEX_APP}
+            codex = {p["id"] for p in plugins if p.get("host") == "codex"}
+            rows += [("missing", f"codex plugin {ident}", fix(ident)) for ident in sorted(codex - enabled)]
+            rows += [("extra", f"codex plugin {ident}", "not in skills/sources.json") for ident in sorted(enabled - codex)]
+    counts = [f"{len(listed(base / '.claude' / 'skills'))} in {base / '.claude' / 'skills'}"]
+    counts += [f"{len(names)} in plugin {ident}" for ident, names in sorted(by_plugin.items()) if not project and names]
+    rows.append(("count", "skills Claude lists", ", ".join(counts)))
+    return rows
+
+
+def prune(project=None, wanted=(), apply=False, root=ROOT, home=Path.home()):
+    """Remove the links doctor reports as extra or old; never a folder, a file or a plugin."""
+    for status, path, detail in doctor(project, wanted, root, home):
+        if status in ("extra", "old") and isinstance(path, Path) and is_link(path):
+            if apply:
+                os.rmdir(path) if os.name == "nt" else os.unlink(path)  # removes a junction, not what it points to
+            print(f"{'removed' if apply else 'would remove'}  {path}")
+        elif status in ("extra", "old"):
+            print(f"left  {path}: {detail}")
+
+
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    if sys.argv[1:2] == ["global"]:
+    command, args = sys.argv[1:2], [a for a in sys.argv[2:] if a != "--apply"]
+    project = Path(args[0]).resolve() if args else None
+    if command == ["global"]:
         install_global()
-    elif sys.argv[1:2] == ["link"] and len(sys.argv) > 3:
-        install_local(Path(sys.argv[2]).resolve(), sys.argv[3:])
+    elif command == ["link"] and len(args) > 1:
+        install_local(project, args[1:])
+    elif command == ["doctor"]:
+        rows = doctor(project, args[1:])
+        for status, where, detail in rows:
+            if status != "own":  # the project's own skills are counted, not listed
+                print(f"{status:8} {where}  ({detail})")
+        sys.exit(1 if any(status not in ("own", "count") for status, *_ in rows) else 0)
+    elif command == ["prune"]:
+        prune(project, args[1:], "--apply" in sys.argv)
     else:
         sys.exit(__doc__)
