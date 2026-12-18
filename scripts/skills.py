@@ -12,11 +12,13 @@ and .agents/skills, which Codex, Gemini CLI, Antigravity and Kimi read. In a pro
 .git/info/exclude so they are never committed, and a plugin is installed with `--scope local`
 (.claude/settings.local.json, also never committed). `global` and `link` only add: anything already at a link
 path is left alone and reported. `doctor` reports what the manifest does not explain, and `prune` removes the
-links among it; with no group or name given, a project wants what it already links or installs.
+links among it; with no group or name given, a project wants what it already links or installs, and with some
+given, prune removes the links to everything else.
 """
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -131,7 +133,11 @@ def install_local(project, wanted, root=ROOT, home=Path.home()):
 
 
 def is_link(path):
-    return os.path.islink(path) or getattr(os.path, "isjunction", lambda _: False)(path)
+    """A symlink, or a Windows junction (os.path.isjunction arrived only in Python 3.12)."""
+    try:
+        return os.path.islink(path) or getattr(os.lstat(path), "st_reparse_tag", None) == stat.IO_REPARSE_TAG_MOUNT_POINT
+    except OSError:
+        return False
 
 
 def same(a, b):
@@ -166,9 +172,10 @@ def doctor(project=None, wanted=(), root=ROOT, home=Path.home()):
         skills, plugins = wanted_entries(data, wanted) if wanted else ([], [])
     expect = {s["name"]: clone_dir(s, home, root) / s["path"] for s in skills}
     fix = lambda name: f"python scripts/skills.py link {project} {name}" if project else "python scripts/setup.py"
-    tracked = subprocess.run(["git", "ls-files", "--", *skill_dirs(data)], cwd=project, capture_output=True,
-                             encoding="utf-8").stdout.splitlines() if project else []
-    tracked = {line.split("/")[-2] for line in tracked if line.endswith("/SKILL.md")}
+    files = subprocess.run(["git", "ls-files", "--", *skill_dirs(data), *OLD], cwd=project, capture_output=True,
+                           encoding="utf-8").stdout.splitlines() if project else []
+    tracked = {(directory, line[len(directory) + 1:].split("/")[0]) for line in files
+               for directory in [*skill_dirs(data), *OLD] if line.startswith(directory + "/")}
     rows, seen = [], set()
     for directory in [*skill_dirs(data), *OLD]:
         folder = base / directory
@@ -180,9 +187,11 @@ def doctor(project=None, wanted=(), root=ROOT, home=Path.home()):
         for path in sorted(folder.iterdir()) if folder.is_dir() else ():
             if path.name.startswith(".") or path.name in APP:
                 continue
-            if directory in OLD:
+            if not is_link(path) and (directory, path.name) in tracked:
+                rows.append(("own", path, "the project's own skill"))
+            elif directory in OLD:  # a link here goes wherever it points: no agent needs the folder
                 rows.append(("old", path, "no agent needs this folder; prune removes the link" if is_link(path) else "remove by hand"))
-            elif project and (is_link(path) and inside(path, project) or not is_link(path) and path.name in tracked):
+            elif project and is_link(path) and inside(path, project):
                 rows.append(("own", path, "the project's own skill"))
             elif path.name in expect:
                 if not (is_link(path) and same(path, expect[path.name])):
@@ -196,22 +205,25 @@ def doctor(project=None, wanted=(), root=ROOT, home=Path.home()):
                  for e in entries if e.get("scope") == "user" and e.get("installPath")}
     if project:
         user = {path.name for path in (home / ".claude" / "skills").iterdir()} if (home / ".claude" / "skills").is_dir() else set()
-        for name in listed(project / ".claude" / "skills"):
-            if name in user:
-                rows.append(("shadow", project / ".claude" / "skills" / name, f"~/.claude/skills/{name} wins over it"))
-            rows += [("dup", project / ".claude" / "skills" / name, f"plugin {ident} lists it too")
-                     for ident, names in by_plugin.items() if name in names]
+        ours = project / ".claude" / "skills"
+        rows += [("shadow", skill.parent, f"~/.claude/skills/{skill.parent.name} wins over it")
+                 for skill in sorted(ours.glob("*/SKILL.md")) if skill.parent.name in user]
+        rows += [("dup", ours / name, f"plugin {ident} lists it too")
+                 for name in listed(ours) for ident, names in by_plugin.items() if name in names]
     else:
         config = home / ".codex" / "config.toml"
-        if config.exists():
+        try:
             import tomllib
+        except ImportError:  # shortcut: Python 3.10 has no tomllib, so Codex plugins go unchecked there; drop at 3.11
+            tomllib = None
+        if config.exists() and tomllib:
             enabled = {ident for ident, value in tomllib.loads(config.read_text(encoding="utf-8")).get("plugins", {}).items()
                        if value.get("enabled", True) and ident.split("@")[-1] not in CODEX_APP}
             codex = {p["id"] for p in plugins if p.get("host") == "codex"}
             rows += [("missing", f"codex plugin {ident}", fix(ident)) for ident in sorted(codex - enabled)]
             rows += [("extra", f"codex plugin {ident}", "not in skills/sources.json") for ident in sorted(enabled - codex)]
     keep = set(data.get("keep", []))  # what the owner keeps outside the list, such as a skill an app installs
-    rows = [("kept", where, "in the keep list") if status == "extra" and (where.name if isinstance(where, Path) else where.split()[-1])
+    rows = [("kept", where, "in the keep list") if status in ("extra", "old") and (where.name if isinstance(where, Path) else where.split()[-1])
             in keep else (status, where, detail) for status, where, detail in rows]
     counts = [f"{len(listed(base / '.claude' / 'skills'))} in {base / '.claude' / 'skills'}"]
     counts += [f"{len(names)} in plugin {ident}" for ident, names in sorted(by_plugin.items()) if not project and names]
@@ -234,6 +246,8 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     command, args = sys.argv[1:2], [a for a in sys.argv[2:] if a != "--apply"]
     project = Path(args[0]).resolve() if args else None
+    if project and command != ["global"] and not project.is_dir():
+        sys.exit(f"{project} is not a folder.\n{__doc__}")
     if command == ["global"]:
         install_global()
     elif command == ["link"] and len(args) > 1:

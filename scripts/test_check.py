@@ -204,23 +204,39 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     assert not os.path.lexists(home / ".claude/skills/stray") and not os.path.lexists(home / ".codex/skills/demo")
     assert (elsewhere / "stray/SKILL.md").exists() and (root / "skills/demo/SKILL.md").exists(), "a link goes, never its target"
     assert (home / ".agents/skills/copy/SKILL.md").exists(), "a real folder is left for the owner"
-    write(project, {".claude/skills/mine/SKILL.md": "---\nname: mine\ndescription: x\n---\n"})
+    unlink = lambda path: os.rmdir(path) if os.name == "nt" else os.unlink(path)
+    unlink(home / ".claude/skills/demo")
+    unlink(home / ".agents/skills/demo")
+    link(home / ".agents/skills/demo", elsewhere / "stray")
+    assert {("missing", "demo"), ("wrong", "demo")} <= set(drift()), drift()
+    write(project, {".claude/skills/mine/SKILL.md": "---\nname: mine\ndescription: x\n---\n",
+                    ".claude/skills/manual/SKILL.md": "---\nname: manual\ndescription: x\ndisable-model-invocation: true\n---\n"})
     git(project, "init", "-q")
     git(project, "add", "-A")
     install_local(project, ["frontend"], root, home)
     assert drift(project) == [], drift(project)
     write(home, {".claude/skills/mine/SKILL.md": "a personal skill of the same name\n",
+                 ".claude/skills/manual/SKILL.md": "a personal skill that wins the /manual command\n",
                  "plugins/p/skills/mine/SKILL.md": "---\nname: mine\ndescription: x\n---\n",
                  ".claude/plugins/installed_plugins.json": json.dumps({"plugins": {
                      "p@m": [{"scope": "user", "installPath": str(home / "plugins/p")}],
                      "q@m": [{"scope": "local", "projectPath": str(project)}]}})})
+    link(project / ".claude/skills/stray", elsewhere / "stray")
+    write(project, {".agents/skills/mine/SKILL.md": "an untracked copy beside the tracked one\n"})
     found = drift(project)
-    assert {("shadow", "mine"), ("dup", "mine"), ("extra", "plugin q@m")} <= set(found), found
+    assert {("shadow", "mine"), ("shadow", "manual"), ("dup", "mine"), ("extra", "plugin q@m"), ("extra", "stray")} <= set(found), found
+    assert ("extra", "mine") in found, "an untracked copy is drift even where the project tracks the name elsewhere"
+    shutil.rmtree(project / ".agents/skills/mine")
+    found = drift(project)
     shutil.rmtree(project / ".agents/skills")
     link(project / ".agents/skills", project / ".claude/skills")  # one folder serves both hosts
     assert drift(project) == found, "a folder linked to another is checked once"
     write(root, {"skills/sources.json": json.dumps({**json.loads(WEB["skills/sources.json"]), "keep": ["q@m"]})})
     assert ("kept", "plugin q@m") in drift(project), "the owner can keep something outside the list"
+    link(project / ".gemini/skills/q@m", elsewhere / "stray")  # named in keep, in a folder setup no longer fills
+    prune(project, apply=True, root=root, home=home)
+    assert os.path.lexists(project / ".gemini/skills/q@m"), "prune leaves what the owner keeps"
+    assert not os.path.lexists(project / ".claude/skills/stray") and (project / ".claude/skills/mine/SKILL.md").exists()
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     root = Path(tmp)
