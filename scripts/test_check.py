@@ -12,7 +12,7 @@ from setup import POINTER, abs_rule, main as setup, tell_agents
 from plugins import install_plugins
 from skills import doctor, install_global, install_local, link, prune
 
-PAGE = "---\nupdated: 2026-11-07\n---\n# Page\nSummary.\n\n## Sources\n- [a](../raw/a.md)\n"
+PAGE = "---\nupdated: 2026-11-07\n---\n# Page\nSummary.\n\nSearch terms: demo\n\n## Sources\n- [a](../raw/a.md)\n"
 FILES = {
     "raw/a.md": "---\nsource: https://example.com\n---\nhi\n",
     "wiki/page.md": PAGE,
@@ -45,6 +45,7 @@ BAD = [  # (extra or replaced files, expected error fragment)
     ({"wiki/page.md": PAGE.replace("updated", "date")}, "updated"),
     ({"wiki/page.md": PAGE.replace("# Page", "Page")}, "H1"),
     ({"wiki/page.md": PAGE.replace("## Sources", "## Refs")}, "Sources"),
+    ({"wiki/page.md": PAGE.replace("Search terms: demo", "Search terms:")}, "Search terms"),
     ({"wiki/orphan.md": PAGE}, "not listed"),
     ({"index.md": FILES["index.md"].replace("summary", "s" * 600)}, "at most 600"),
     ({"wiki/page.md": PAGE + "See [[other]].\n"}, "wikilinks"),

@@ -100,6 +100,8 @@ def check(root, staged=False):
             err(p, "needs an H1 title")
         if not re.search(r"^## Sources\s*$", text, re.M):
             err(p, "needs a `## Sources` section")
+        if not re.search(r"^Search terms: \S", text, re.M):  # terms live here, not in the catalog every session loads
+            err(p, "needs a `Search terms: ` line below the summary")
         if f"](wiki/{p.name}" not in index_text:
             err(p, "not listed in index.md")
 
