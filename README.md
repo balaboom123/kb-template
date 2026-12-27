@@ -59,7 +59,7 @@ kb/
 │  └─ memory/    one-fact notes agents save from any project
 ├─ wiki/         yours: pages the agent maintains
 ├─ skills/       yours: your own skills, and sources.json, the skills and plugins each machine installs
-├─ scripts/      check.py enforces the rules; setup.py sets up a machine; skills.py installs skills; plugins.py restores plugins; test_check.py tests them
+├─ scripts/      check.py enforces the rules; setup.py sets up a machine; skills.py installs skills; plugins.py restores plugins; usage.py counts the pages sessions opened; test_check.py tests them
 ├─ LICENSE       MIT, for the template's files
 ├─ .githooks/    runs check.py before every commit
 └─ .github/      GitHub Actions runs check.py and the tests after every push; CONTRIBUTING.md

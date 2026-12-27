@@ -11,6 +11,7 @@ from check import PULL, ROOT, RULE, check, pending, pushed_problems, setup_warni
 from setup import POINTER, abs_rule, main as setup, tell_agents
 from plugins import install_plugins
 from skills import doctor, install_global, install_local, link, prune
+from usage import count, opened
 
 PAGE = "---\nupdated: 2026-11-07\n---\n# Page\nSummary.\n\nSearch terms: demo\n\n## Sources\n- [a](../raw/a.md)\n"
 FILES = {
@@ -443,5 +444,20 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     for _ in range(2):
         install_local(project, ["work"], root, root / "home")
     assert (project / "receipt").read_text() == "demo-package"
+
+# usage.py: a page counts once per session, subagents count with their session, and the kb's own sessions do not count
+with tempfile.TemporaryDirectory() as tmp:
+    projects = Path(tmp)
+    call = lambda name, **tool_input: json.dumps({"message": {"content": [{"type": "tool_use", "name": name, "input": tool_input}]}}) + "\n"
+    write(projects, {
+        "D--work/s1.jsonl": call("Read", file_path="C:\\Users\\me\\kb\\wiki\\page.md") + call("Bash", command="cat ~/kb/wiki/page.md"),
+        "D--work/s1/subagents/agent-a.jsonl": call("Bash", command="sed -n 1,9p ~/kb/wiki/other.md"),
+        "D--work/s2.jsonl": call("Edit", file_path="~/kb/wiki/page.md") + call("Read", file_path="/repo/wiki/page.md") + "not json wiki \"tool_use\"\n",
+        "D--kb/s3.jsonl": call("Read", file_path="~/kb/wiki/page.md"),
+    })
+    opens, seen = count(projects, "D--kb", 0, ["page", "other", "unused"])
+    assert opens == {"page": {"D--work/s1"}, "other": {"D--work/s1"}, "unused": set()}, opens
+    assert seen == {"D--work/s1", "D--work/s2"}, seen
+    assert opened("Grep", {"path": "~/kb/wiki/page.md"}) == set()
 
 print("test_check: OK")
