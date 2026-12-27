@@ -77,7 +77,7 @@ Entries marked "yours" belong to you: the template never changes them after you 
 | Health check | "lint the kb" |
 | Add a reusable prompt | Write `skills/<name>/SKILL.md`, list it in `skills/sources.json`, then, on each machine, run `python scripts/setup.py` for a `global` skill, or `python scripts/skills.py link <project> <group or skill>...` for any other: a group name links every skill and plugin in that group, and you can name several groups and single skills at once |
 | Change your own rules every session loads | Edit `me.md`; each machine gets it at its next `git pull` |
-| Get the template's improvements | "update the kb from the template" (see below) |
+| Get the template's improvements | "update the kb from the template" (see above) |
 
 Run `git pull` before you start and `git push` when you finish.
 
