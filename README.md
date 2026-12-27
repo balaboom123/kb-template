@@ -7,7 +7,7 @@ A personal knowledge base that AI agents maintain for you, built on [kb-template
 - **Every project knows your kb.** Each agent session reads a catalog with one line per wiki page, and opens a page only when its line matches the task.
 - **Memory reaches every machine.** Agents in any project save durable facts (your preferences, decisions, lessons) as one-fact notes; a weekly "dream" files them into the wiki.
 - **Rules that hold.** `scripts/check.py` runs before every commit and in GitHub Actions, and blocks anything that breaks the rules.
-- **Upkeep on a schedule.** A monthly lint and a weekly dream run as agent tasks, and GitHub Actions checks that they change only what they may.
+- **Upkeep on a schedule.** A weekly dream runs as an agent task, and GitHub Actions checks that it changes only what it may.
 - **Updates that keep your notes.** The rules and scripts come from the template and your pages and settings stay yours, so a template update merges cleanly.
 
 ## Installation
@@ -33,7 +33,7 @@ python ~/kb/scripts/setup.py
 
 ## Update from the template
 
-Tell your agent "update the kb from the template". It follows the Update workflow in AGENTS.md: it fetches kb-template, tells you what will change, merges it while keeping your files, runs the check and the tests, then commits and pushes. The monthly lint tells you when there is something to update. By hand:
+Tell your agent "update the kb from the template". It follows the Update workflow in AGENTS.md: it fetches kb-template, tells you what will change, merges it while keeping your files, runs the check and the tests, then commits and pushes. A lint tells you when there is something to update. By hand:
 
 ```bash
 git remote add upstream https://github.com/balaboom123/kb-template.git   # once
@@ -74,7 +74,7 @@ Entries marked "yours" belong to you: the template never changes them after you 
 | Save a web page | Obsidian Web Clipper into `raw/`, or tell the agent "save this URL to the kb" |
 | Turn a source into wiki pages | "ingest raw/xxx.md" |
 | Look something up | "check the kb: ..." |
-| Health check | "lint the kb" (also runs monthly, see below) |
+| Health check | "lint the kb" |
 | Add a reusable prompt | Write `skills/<name>/SKILL.md`, list it in `skills/sources.json`, then, on each machine, run `python scripts/setup.py` for a `global` skill, or `python scripts/skills.py link <project> <group or skill>...` for any other: a group name links every skill and plugin in that group, and you can name several groups and single skills at once |
 | Change your own rules every session loads | Edit `me.md`; each machine gets it at its next `git pull` |
 | Get the template's improvements | "update the kb from the template" (see below) |
@@ -85,28 +85,20 @@ Run `git pull` before you start and `git push` when you finish.
 
 Every Claude Code session on a set-up machine loads `global.md` and, through it, `me.md` and the catalog `index.md`: about one line per wiki page. Other agents cannot import it, so a line in each one's own rules file (such as `~/.codex/AGENTS.md` or `~/.gemini/GEMINI.md`) tells it to read the same files when a session starts. So an agent in any project knows what the kb holds and opens a page when its line matches the task. Nothing else is loaded up front.
 
-Memory flows back in two ways. An agent pushes a one-fact note to `raw/memory/` as it works (the "Memory" section of `global.md`), which reaches the kb at once from any machine. Agents also write Claude Code auto memory on their own, and each machine's weekly catch-up files its durable facts into the wiki, so a fact no agent saved as a note still arrives.
+Memory flows back in two ways. An agent pushes a one-fact note to `raw/memory/` as it works (the "Memory" section of `global.md`), which reaches the kb at once from any machine. Agents also write Claude Code auto memory on their own, and each machine's monthly catch-up files its durable facts into the wiki, so a fact no agent saved as a note still arrives.
 
 ## Scheduled maintenance
 
-`check.py` covers the mechanical rules on every commit and push. Scheduled agent runs handle the rest. They push straight to `main`. What they may change is in AGENTS.md under "Unattended runs", and GitHub Actions fails a push that breaks it. Skim each run's diff; undo a bad run with `git revert`.
+`check.py` covers the mechanical rules on every commit and push. Scheduled agent runs file the memory. They push straight to `main`. What they may change is in AGENTS.md under "Unattended runs", and GitHub Actions fails a push that breaks it. Skim each run's diff; undo a bad run with `git revert`.
 
 | Run | Where | When | What it does |
 |---|---|---|---|
-| Lint | Cloud scheduled task at claude.ai/code on your kb repo, model Sonnet | Monthly | Fixes mechanical problems, records judgment findings in `wiki/open-findings.md`, reports template updates |
-| Dream | Cloud scheduled task on your kb repo, model Sonnet | Weekly | Files the memory notes agents saved in `raw/memory/` into the wiki |
-| Dream catch-up | On each machine ([INSTALL.md](INSTALL.md) step 7) | Weekly | Same, plus the durable facts in that machine's Claude Code auto memory |
+| Dream | Cloud scheduled task at claude.ai/code on your kb repo, model Sonnet | Weekly | Files the memory notes agents saved in `raw/memory/` into the wiki |
+| Dream catch-up | On each machine ([INSTALL.md](INSTALL.md) step 7) | Monthly | Same, plus the durable facts in that machine's Claude Code auto memory |
 
 - Cloud runs use your Claude subscription. Do not put an `ANTHROPIC_API_KEY` in the cloud environment, or runs may be billed to API credits.
 - A desktop app task runs only while the app is open; a missed run starts at the next launch.
 - `python scripts/check.py --pending` lists raw files and memory notes not ingested yet.
-
-Lint prompt sample:
-```text
-Run the scheduled lint of this knowledge base. Read AGENTS.md and follow its "Lint"
-workflow under the "Unattended runs" rules. Push directly to main, not to a claude/
-branch.
-```
 
 Dream prompt sample (cloud):
 ```text
