@@ -1,6 +1,8 @@
 """Self-check for check.py. Run: python scripts/test_check.py"""
 import json
 import os
+import re
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -293,6 +295,31 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     write(root, {"raw/a.md": "edited\n"})
     git(root, "commit", "-qam", "edit: past the hook")
     assert pushed_problems(root, "HEAD~1..HEAD") == ["M raw/a.md: raw/ is immutable, only add new files"], "nobody edits a source"
+
+# agents run the note commands in global.md word for word, often while another session has unsaved edits in the same clone
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+    tmp = Path(tmp)
+    seed, here, there = tmp / "seed", tmp / "here", tmp / "there"
+    write(seed, FILES)
+    git(seed, "init", "-q")
+    git(seed, "add", "-A")
+    git(seed, "commit", "-qm", "init")
+    git(tmp, "clone", "-q", "--bare", "seed", "remote.git")
+    for clone in (here, there):
+        git(tmp, "clone", "-q", "remote.git", clone.name)
+        git(clone, "config", "user.name", "t")
+        git(clone, "config", "user.email", "t@t")
+    write(there, {"raw/memory/there.md": "fact\n"})  # another machine pushed first
+    git(there, "add", "-A")
+    git(there, "commit", "-qm", "memory: there")
+    git(there, "push", "-q")
+    write(here, {"raw/memory/n.md": "fact\n", "wiki/page.md": PAGE + "unfinished\n"})
+    for command in re.findall(r"`(git -C ~/kb [^`]+)`", (ROOT / "global.md").read_text(encoding="utf-8").split("## Memory")[1]):
+        command = command.replace("~/kb", here.as_posix()).replace("<file>", "n.md").replace("<slug>", "n")
+        done = subprocess.run(shlex.split(command), capture_output=True, encoding="utf-8")
+        assert done.returncode == 0, (command, done.stderr)
+    git(tmp / "remote.git", "cat-file", "-e", "HEAD:raw/memory/n.md")  # fails unless the note arrived
+    assert (here / "wiki/page.md").read_text() == PAGE + "unfinished\n", "saving a note leaves the other session's edits alone"
 
 assert abs_rule(Path("/home/a/kb")) == "//home/a/kb"
 assert abs_rule(PureWindowsPath("C:/Users/a/kb")) == "//c/Users/a/kb"
